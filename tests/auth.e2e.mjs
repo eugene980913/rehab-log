@@ -96,12 +96,12 @@ async function login(page, email, checkIncorrectCode) {
   await submit.click();
 }
 
-async function logout(page) {
+async function logout(page, heading = '이메일로 로그인') {
   const logoutButton = page.locator('main > header').getByRole('button', {
     name: '로그아웃', exact: true,
   });
   await logoutButton.click();
-  const loginHeading = page.getByRole('heading', { name: '이메일로 로그인' });
+  const loginHeading = page.getByRole('heading', { name: heading });
   await loginHeading.waitFor();
   await page.reload();
   await loginHeading.waitFor();
@@ -119,6 +119,18 @@ try {
   await trainerPage.getByRole('button', { name: '회원', exact: true }).click();
   await trainerPage.getByRole('heading', { name: '등록 회원' }).locator('..')
     .getByText('테스트 회원', { exact: true }).waitFor();
+  const phoneFixture = '+821000000018';
+  const fixturePassword = 'A fictional account test 18';
+  await trainerPage.getByLabel('이름', { exact: true }).fill('전화 테스트 회원');
+  await trainerPage.getByLabel('휴대전화 번호', { exact: true }).fill('010-0000-0018');
+  await trainerPage.getByRole('button', { name: '등록', exact: true }).click();
+  const phoneRow = trainerPage.locator('.line').filter({ hasText: '전화 테스트 회원' });
+  await phoneRow.getByRole('button', { name: '상세', exact: true }).click();
+  await trainerPage.getByRole('button', { name: '초대 링크 만들기' }).click();
+  const inviteInput = trainerPage.getByLabel('회원 등록 링크');
+  await inviteInput.waitFor();
+  const invite = await inviteInput.inputValue();
+  assert.match(invite, /#member-invite=[a-f0-9]{64}$/);
   await logout(trainerPage);
   await trainerContext.close();
   console.log('PASS trainer OTP, invalid OTP rejection, role access, logout');
@@ -139,6 +151,53 @@ try {
   await memberPage.getByText('운동 기록 저장 완료', { exact: true }).waitFor();
   await logout(memberPage);
   await memberContext.close();
+
+  const phoneContext = await browser.newContext(options);
+  const phonePage = await phoneContext.newPage();
+  await phonePage.goto(invite);
+  await phonePage.getByRole('heading', { name: '회원 계정 등록' }).waitFor();
+  await phonePage.getByLabel('휴대전화 번호').fill(phoneFixture);
+  await phonePage.getByLabel('새 비밀번호').fill(fixturePassword);
+  await phonePage.getByRole('button', { name: '등록하고 로그인' }).click();
+  await phonePage.getByRole('heading', { name: '개인정보 동의', exact: true }).waitFor();
+  for (const title of ['개인정보 수집 및 이용','건강정보 처리']) {
+    await phonePage.getByRole('heading', { name: title }).locator('..')
+      .getByRole('button', { name: '별도 동의' }).click();
+  }
+  await phonePage.getByRole('heading', { name: '전화 테스트 회원님, 오늘의 운동' }).waitFor();
+  execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1'], {
+    input: `
+      insert into public.appointments(client_id,start_at,end_at,status)
+      select c.id, dt, dt + interval '1 hour', 'completed'
+      from public.clients c cross join lateral
+        (select (date_trunc('month',now() at time zone 'Asia/Seoul') + interval '10 hours')
+          at time zone 'Asia/Seoul' as dt) t
+      where c.phone='${phoneFixture}';
+    `,
+  });
+  await phonePage.getByRole('button', { name: '새로고침', exact: true }).click();
+  await phonePage.getByText('최신 데이터 조회 완료', {exact:true}).waitFor();
+  await phonePage.getByRole('button', {name:'내 수업 달력',exact:true}).click();
+  const calendar = phonePage.getByRole('region', {name:'수업 달력',exact:true});
+  const completed = calendar.getByRole('button', {name:/수업 1건, 완료/});
+  await completed.click();
+  await calendar.getByText('완료', {exact:true}).last().waitFor();
+  await calendar.getByRole('button', {name:'이전 달'}).click();
+  await calendar.getByText('표시할 수업이 없습니다.').waitFor();
+  await calendar.getByRole('button', {name:'이번 달',exact:true}).click();
+  await completed.waitFor();
+  await phonePage.goto(appUrl + '/?login=member');
+  await phonePage.getByRole('heading', {name:'전화 테스트 회원님, 오늘의 운동'}).waitFor();
+  await logout(phonePage, '회원 로그인');
+  await phonePage.getByLabel('휴대전화 번호').fill(phoneFixture);
+  await phonePage.getByLabel('비밀번호', {exact:true}).fill(fixturePassword);
+  await phonePage.getByRole('button', {name:'로그인',exact:true}).click();
+  await phonePage.getByRole('heading', {name:'전화 테스트 회원님, 오늘의 운동'}).waitFor();
+  await phoneContext.close();
+  const used = execFileSync('psql', [databaseUrl, '-Atc',
+    "select count(*) from app_private.member_invites"]).toString().trim();
+  assert.equal(used, '0', 'The used invitation must be consumed');
+  console.log('PASS trainer invite, member enrollment without email, calendar and password re-login');
 
   const result = execFileSync('psql', [databaseUrl, '-Atc', 'select count(*) from public.workouts']);
   assert.equal(result.toString().trim(), '1', 'Expected one persisted member workout');

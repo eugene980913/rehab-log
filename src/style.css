@@ -9,3 +9,39 @@
   margin: 0;
   white-space: nowrap;
 }
+.class-calendar { min-width: 0; }
+.calendar-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.calendar-toolbar h2, .calendar-toolbar h3 { margin: 0; }
+.calendar-toolbar button { margin: 0; padding-inline: 10px; }
+.calendar-summary { font-size: .88rem; color: #526b61; margin: 10px 0; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.calendar-weekday { text-align: center; color: #526b61; font-size: .8rem; }
+.calendar-day, .calendar-empty { min-height: 57px; border-radius: 8px; }
+.calendar-day { display: flex; flex-direction: column; align-items: center; padding: 3px 0;
+  border: 1px solid #dce6e1; background: #fff; color: #17382e; margin: 0; gap: 1px; }
+.calendar-day strong { line-height: 1.3; }
+.calendar-day small { font-size: .7rem; line-height: 1.05; }
+.calendar-day[aria-current="date"] { border-color: #217763; }
+.calendar-day[aria-pressed="true"] { background: #d9efe7; border-color: #145e50; }
+.calendar-empty { background: #f3f7f5; }
+.calendar-dots, .calendar-legend, .calendar-legend span { display: flex; align-items: center; gap: 4px; }
+.calendar-legend { flex-wrap: wrap; gap: 10px; padding: 9px 0; font-size: .8rem; }
+.calendar-dots i, .calendar-legend i { width: 6px; height: 6px; border-radius: 50%; }
+.calendar-dots i[data-state="scheduled"], .calendar-legend i[data-state="scheduled"] { background: #2878a0; }
+.calendar-dots i[data-state="completed"], .calendar-legend i[data-state="completed"] { background: #168060; }
+.calendar-dots i[data-state="cancelled"], .calendar-legend i[data-state="cancelled"] { background: #737b78; }
+.calendar-dots i[data-state="no_show"], .calendar-legend i[data-state="no_show"] { background: #9c4a26; }
+.calendar-list-title { justify-content: space-between; margin: 10px 0 6px; }
+.calendar-actions { flex-basis: 100%; }
+.calendar-actions:empty { display: none; }
+.class-status { background: #eaf0ed; color: #314c42; padding: 3px 9px; border-radius: 12px; font-size: .82rem; }
+.class-status[data-state="scheduled"] { background: #e2f0f8; color: #195574; }
+.class-status[data-state="completed"] { background: #dff1e9; color: #185b45; }
+.class-status[data-state="no_show"] { background: #fbece6; color: #8b3d1a; }
+.member-invite { margin-top: 8px; }
+@media (max-width: 430px) {
+  .calendar-grid { gap: 2px; }
+  .calendar-day, .calendar-empty { min-height: 48px; }
+  .calendar-toolbar { gap: 4px; }
+  .calendar-toolbar button { padding-inline: 8px; }
+}

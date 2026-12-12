@@ -1,8 +1,8 @@
-name: Verify email OTP in browsers
+name: Verify login and member calendar in browsers
 
 on:
   push:
-    branches: [main, development/auth-e2e]
+    branches: [main, development/auth-e2e, development/member-calendar]
     paths:
       - 'src/**'
       - 'supabase/**'
@@ -45,13 +45,23 @@ jobs:
         run: |
           supabase init
           sed -i '/^\[auth\]$/,/^\[/ s/^enable_signup = true/enable_signup = false/' supabase/config.toml
+          sed -i '/^\[auth.sms\]$/,/^\[/ s/^enable_signup = false/enable_signup = true/' supabase/config.toml
           cat >> supabase/config.toml <<'TOML'
 
           [auth.email.template.magic_link]
           subject = "Rehab Log test OTP"
           content_path = "./supabase/templates/local-otp.html"
           TOML
-          supabase start -x studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
+          supabase start -x studio,realtime,storage-api,imgproxy,logflare,vector,supavisor,postgres-meta
+      - name: Serve the enrollment function
+        run: |
+          supabase functions serve member-enroll --no-verify-jwt > "${RUNNER_TEMP}/rehab-functions.log" 2>&1 &
+          for i in {1..30}; do
+            if curl --silent --fail -X OPTIONS http://127.0.0.1:54321/functions/v1/member-enroll > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          tail -n 20 "${RUNNER_TEMP}/rehab-functions.log"
+          exit 1
       - name: Build and check the production app with test accounts
         env:
           REHAB_TEST_BROWSER: ${{ matrix.browser }}
