@@ -1,0 +1,14 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {balance,settlement,recurring,kstDate,parseImport,nrs,csv} from '../src/domain.ts';
+const example={schema_version:1,session_date:'2026-12-12',observations:[],exercises:[{name:'Squat',sets:3,reps:10,weight_kg:null,rpe:null}],symptoms:[{body_site:'knee',task:'squat',timing:'before',nrs:null}],hypotheses:[],feedback:[],next_plan:[]};
+test('ledger arithmetic',()=>assert.equal(balance([{delta:8},{delta:-1},{delta:1}]),8));
+test('card example',()=>assert.deepEqual(settlement(80000,13000,3.3),{tax:2640,net:64360}));
+test('unknown cash tax is not zero',()=>assert.deepEqual(settlement(80000,13000,null),{tax:null,net:null}));
+test('negative amount rejected',()=>assert.throws(()=>settlement(-1,0,0)));
+test('Korea weekly recurrence',()=>assert.deepEqual(recurring('2026-12-12T08:00',2,7),['2026-12-11T23:00:00.000Z','2026-12-18T23:00:00.000Z']));
+test('KST day boundary',()=>assert.equal(kstDate('2026-12-11T23:00:00Z'),'2026-12-12'));
+test('import retains null',()=>assert.deepEqual(parseImport(JSON.stringify(example),'2026-12-12'),example));
+test('import rejects wrong date',()=>assert.throws(()=>parseImport(JSON.stringify(example),'2026-12-13')));
+test('import rejects invented identity key',()=>assert.throws(()=>parseImport(JSON.stringify({...example,client_id:'x'}),'2026-12-12')));
+test('import rejects out of range NRS',()=>assert.throws(()=>parseImport(JSON.stringify({...example,symptoms:[{body_site:'knee',task:'squat',timing:'before',nrs:11}]}),'2026-12-12')));
+test('NRS distinguishes missing and zero',()=>{assert(nrs(null));assert(nrs(0));assert(!nrs(''));assert(!nrs(undefined))});
+test('CSV formula protection',()=>assert.match(csv([{name:'=1+1'}]),/\'=1\+1/));
