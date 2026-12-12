@@ -74,7 +74,14 @@ async function login(page, email, checkIncorrectCode) {
   await page.goto(appUrl);
   await page.getByRole('heading', { name: '이메일로 로그인' }).waitFor();
   await page.getByRole('textbox', { name: '이메일' }).fill(email);
+  const otpRequest = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/auth/v1/otp' && response.request().method() === 'POST');
   await page.getByRole('button', { name: '인증번호 보내기' }).click();
+  const otpResponse = await otpRequest;
+  if (!otpResponse.ok()) {
+    const { error_code: reason } = await otpResponse.json();
+    assert.fail(`Supabase OTP request returned HTTP ${otpResponse.status()} (${reason ?? 'no error code'})`);
+  }
   const field = page.getByRole('textbox', { name: '인증번호' });
   await field.waitFor();
   const otp = await otpFor(email);
@@ -108,7 +115,8 @@ try {
   await trainerPage.getByRole('button', { name: '대시보드', exact: true }).waitFor();
   await trainerPage.getByRole('button', { name: '정산', exact: true }).waitFor();
   await trainerPage.getByRole('button', { name: '회원', exact: true }).click();
-  await trainerPage.getByText('테스트 회원', { exact: true }).first().waitFor();
+  await trainerPage.getByRole('heading', { name: '등록 회원' }).locator('..')
+    .getByText('테스트 회원', { exact: true }).waitFor();
   await logout(trainerPage);
   await trainerContext.close();
   console.log('PASS trainer OTP, invalid OTP rejection, role access, logout');

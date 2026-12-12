@@ -44,7 +44,7 @@ jobs:
       - name: Start isolated Supabase with local OTP delivery
         run: |
           supabase init
-          sed -i 's/^enable_signup = true/enable_signup = false/' supabase/config.toml
+          sed -i '/^\[auth\]$/,/^\[/ s/^enable_signup = true/enable_signup = false/' supabase/config.toml
           cat >> supabase/config.toml <<'TOML'
 
           [auth.email.template.magic_link]
