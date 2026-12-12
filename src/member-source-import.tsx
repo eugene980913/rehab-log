@@ -12,15 +12,16 @@ type SourceRecord = {
   locator: string;
   source_date: string | null;
   reported_date: string | null;
-  date_status: 'missing' | 'conflict' | 'unverified';
+  verified_date: string | null;
+  date_status: 'missing' | 'conflict' | 'unverified' | 'verified';
   raw: unknown;
 };
 
-const dateLabels = { missing: '날짜 없음', conflict: '날짜 불일치', unverified: '검토 대기' };
+const dateLabels = { missing: '날짜 없음', conflict: '날짜 불일치', unverified: '검토 대기', verified: '수업일 확인' };
 
 async function readSourceRecords(db: SupabaseClient, memberId: string) {
   const { data, error } = await db.from('member_source_records')
-    .select('id,locator,source_date,reported_date,date_status,raw')
+    .select('id,locator,source_date,reported_date,verified_date,date_status,raw')
     .eq('client_id', memberId).order('imported_at', { ascending: false }).order('id').limit(100);
   if (error) throw error;
   return data as SourceRecord[];
@@ -93,7 +94,8 @@ export function MemberSourceImport({ db, memberId, memberName }:{
     <p role="status">{status}</p>
     {records.length > 0 && <p className="muted">최근 보관 기록 최대 100건</p>}
     {records.map(record => <details key={record.id}>
-      <summary>{record.locator} · {record.source_date ?? '원본 날짜 없음'} · {dateLabels[record.date_status]}</summary>
+      <summary>{record.locator} · {record.verified_date ?? record.source_date ?? '원본 날짜 없음'} · {dateLabels[record.date_status]}</summary>
+      {record.verified_date && <p>확정 수업일 {record.verified_date} · 원본 날짜 {record.source_date ?? '미기재'}</p>}
       {record.reported_date && <p>별도 기재 날짜 {record.reported_date}</p>}
       <pre>{typeof record.raw === 'string' ? record.raw : JSON.stringify(record.raw, null, 2)}</pre>
     </details>)}
