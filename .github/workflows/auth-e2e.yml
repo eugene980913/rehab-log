@@ -2,7 +2,7 @@ name: Verify login and member calendar in browsers
 
 on:
   push:
-    branches: [main, development/auth-e2e, development/member-calendar]
+    branches: [main, development/auth-e2e, development/member-calendar, development/member-phone-edit]
     paths:
       - 'src/**'
       - 'supabase/**'

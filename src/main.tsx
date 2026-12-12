@@ -24,7 +24,7 @@ const trainerTabs=[['home','대시보드'],['clients','회원'],['calendar','일
 const memberTabs=[['home','홈'],['workout','운동'],['progress','변화'],['schedule','일정'],['feedback','피드백'],['settings','설정']];
 const tableNames=['clients','appointments','session_packages','session_ledger','sessions','shared_feedback','program_versions','workouts','symptom_logs','payments','settlement_entries','consents'];
 function Workspace({session}:{session:Session}){const [role,R]=useState(''),[workspace,W]=useState(''),[member,MC]=useState<Row|null>(null),[tab,T]=useState('home'),[data,D]=useState<Record<string,Row[]>>({}),[cid,CI]=useState(''),[aid,AI]=useState(''),[busy,B]=useState(false),[msg,M]=useState(''),[ready,Ready]=useState(false);const inflight=useRef(false);const [pending,Pending]=useState(false);const packageRequest=useRef(crypto.randomUUID());
-const load=useCallback(async()=>{const {data:m,error}=await db!.from('memberships').select('workspace_id,role').eq('user_id',session.user.id).eq('active',true);if(error)throw Error('권한 조회 실패');const trainer=(m??[]).find(x=>x.role==='trainer');const mine=trainer?[]:await rpc('my_client');const c=mine?.[0]??null;const r=trainer?'trainer':c?'member':'blocked';R(r);W(trainer?.workspace_id??'');MC(c);if(r==='blocked'){D({});Ready(true);return}const names=r==='trainer'?tableNames:tableNames.filter(t=>!['clients','sessions','payments','settlement_entries'].includes(t));if(r==='trainer'){const result=await rpc('reconcile_appointments') as Row[];Pending(result.some(x=>x.result!=='completed'));}const entries=await Promise.all(names.map(async n=>[n,await rows(n)] as const));const d=Object.fromEntries(entries);D(d);CI(old=>r==='member'?c.id:(d.clients??[]).some(x=>x.id===old)?old:d.clients?.[0]?.id??'');Ready(true)},[session.user.id]);
+const load=useCallback(async()=>{const {data:m,error}=await db!.from('memberships').select('workspace_id,role').eq('user_id',session.user.id).eq('active',true);if(error)throw Error('권한 조회 실패');const trainer=(m??[]).find(x=>x.role==='trainer');const mine=trainer?[]:await rpc('my_client');const c=mine?.[0]??null;const r=trainer?'trainer':c?'member':'blocked';R(r);W(trainer?.workspace_id??'');MC(c?{...c,phone:await rpc('my_member_phone',{c:c.id})}:null);if(r==='blocked'){D({});Ready(true);return}const names=r==='trainer'?tableNames:tableNames.filter(t=>!['clients','sessions','payments','settlement_entries'].includes(t));if(r==='trainer'){const result=await rpc('reconcile_appointments') as Row[];Pending(result.some(x=>x.result!=='completed'));}const entries=await Promise.all(names.map(async n=>[n,await rows(n)] as const));const d=Object.fromEntries(entries);D(d);CI(old=>r==='member'?c.id:(d.clients??[]).some(x=>x.id===old)?old:d.clients?.[0]?.id??'');Ready(true)},[session.user.id]);
 useEffect(()=>{let active=true;load().catch(()=>{if(active)M('데이터 조회에 실패했습니다. 연결 및 권한을 확인한 뒤 새로고침하세요.')});return()=>{active=false}},[load]);
 // No Realtime, no storage of health data. Manual refresh or refetch after writes; refetch on focus only when no edit is in progress.
 async function action(fn:()=>Promise<any>,success='저장했습니다.'){if(inflight.current)return;inflight.current=true;B(true);M('');try{await fn();M(success);try{await load()}catch{M('저장은 처리되었으나 최신 조회에 실패했습니다. 새로고침하세요.')}}catch(e){M(e instanceof Error?e.message:'처리 실패. 다시 시도하세요.')}finally{inflight.current=false;B(false)}}
@@ -53,34 +53,68 @@ if(!consented){const p=import.meta.env.VITE_PRIVACY_NOTICE,h=import.meta.env.VIT
 const tabs=role==='trainer'?trainerTabs:memberTabs;
 return <div className={'app '+role}><aside><div className="brand">REHAB LOG<small>{role==='trainer'?'TRAINER WORKSPACE':'MEMBER'}</small></div><nav>{tabs.map(([k,v])=><button key={k} className={tab===k?'active':''} onClick={()=>nav(k)}>{v}</button>)}</nav></aside><main><header><div><span className="eyebrow">{kstDate()}</span><h1>{tabs.find(x=>x[0]===tab)?.[1]}</h1></div><div className="header-actions"><button className="secondary" disabled={busy} onClick={()=>action(load,'최신 데이터 조회 완료')}>새로고침</button><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></div></header>{!navigator.onLine&&<p className="notice">오프라인입니다. 저장되지 않습니다.</p>}{msg&&<p className="notice" role="status">{msg}</p>}{role==='trainer'&&pending&&<p className="notice">완료 보류 일정이 있습니다. 수업권을 확인하세요.</p>}{role==='trainer'&&<><div className="context"><Field label="작업 회원"><select value={cid} onChange={e=>{CI(e.target.value);AI('')}}><option value="">선택</option>{clients.map(c=><option key={c.id} value={c.id}>{c.display_name}{c.active?'':' (비활성)'}</option>)}</select></Field></div>
 {tab==='home'&&<><div className="metrics"><Card title="오늘 수업"><strong>{(data.appointments??[]).filter(a=>kstDate(a.start_at)===kstDate()).length}건</strong></Card><Card title="등록 회원"><strong>{clients.filter(c=>c.active).length}명</strong></Card><Card title="선택 회원 잔여"><strong>{rem}회</strong></Card></div><Card title="오늘 일정"><AppointmentList appts={(data.appointments??[]).filter(a=>kstDate(a.start_at)===kstDate()).sort((a,b)=>a.start_at.localeCompare(b.start_at))} clients={clients} onOpen={a=>{CI(a.client_id);nav('session',a.id)}}/></Card></>}
-{tab==='clients'&&<><ClientForm busy={busy} submit={(n,e)=>action(()=>rpc('create_phone_client',{w:workspace,n,p:e}),'회원 등록 완료. 상세에서 일회용 초대를 만들 수 있습니다.')}/><Card title="등록 회원">{clients.map(c=><div className="line" key={c.id}><div><b>{c.display_name}</b><small>{c.phone??c.email} · {c.auth_user_id?'연결됨':'초대 필요'}</small></div><button className="secondary" onClick={()=>CI(c.id)}>상세</button><button disabled={busy} className="secondary" onClick={()=>{if(confirm('회원 활성 상태를 변경할까요?'))action(()=>rpc('set_client_active',{c:c.id,v:!c.active}))}}>{c.active?'비활성화':'활성화'}</button></div>)}{!clients.length&&<Empty/>}</Card>{client&&<>{client.phone&&client.active&&!client.auth_user_id&&<MemberInvite key={cid} clientId={cid} busy={busy} action={action}/>}<Card title={`${client.display_name} · 수업권`}><p className="large">{rem} / {total}회 남음</p><button disabled={busy} onClick={()=>{if(confirm('8회권을 등록할까요?'))action(async()=>{await rpc('grant_package',{c:cid,n:8,r:packageRequest.current});packageRequest.current=crypto.randomUUID()})}}>8회권 추가</button></Card><Card title="수업 이력 및 내부 가설">{list('sessions').sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(s=><details key={s.id}><summary>{s.payload.session_date} · 개정 {s.revision}</summary><pre>{JSON.stringify(s.payload,null,2)}</pre></details>)}</Card><Progress symptoms={currentSymptoms} workouts={list('workouts')}/></>}</>}
+{tab==='clients'&&<><ClientForm busy={busy} submit={(n,e)=>action(()=>rpc('create_phone_client',{w:workspace,n,p:e}),'회원 등록 완료.')}/><Card title="등록 회원">{clients.map(c=><div className="line" key={c.id}><div><b>{c.display_name}</b><small>{c.phone??c.email??'연락처 미등록'} · {c.auth_user_id?'연결됨':c.phone?'초대 필요':'전화번호 추가 후 초대 가능'}</small></div><button className="secondary" onClick={()=>CI(c.id)}>상세</button><button disabled={busy} className="secondary" onClick={()=>{if(confirm('회원 활성 상태를 변경할까요?'))action(()=>rpc('set_client_active',{c:c.id,v:!c.active}))}}>{c.active?'비활성화':'활성화'}</button></div>)}{!clients.length&&<Empty/>}</Card>{client&&<>{client.active&&<MemberPhoneEditor key={JSON.stringify([cid,client.phone])} clientId={cid} phone={client.phone} busy={busy} action={action}/>} {client.phone&&client.active&&!client.auth_user_id&&<MemberInvite key={JSON.stringify([cid,client.phone])} clientId={cid} busy={busy} action={action}/>}<Card title={`${client.display_name} · 수업권`}><p className="large">{rem} / {total}회 남음</p><button disabled={busy} onClick={()=>{if(confirm('8회권을 등록할까요?'))action(async()=>{await rpc('grant_package',{c:cid,n:8,r:packageRequest.current});packageRequest.current=crypto.randomUUID()})}}>8회권 추가</button></Card><Card title="수업 이력 및 내부 가설">{list('sessions').sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(s=><details key={s.id}><summary>{s.payload.session_date} · 개정 {s.revision}</summary><pre>{JSON.stringify(s.payload,null,2)}</pre></details>)}</Card><Progress symptoms={currentSymptoms} workouts={list('workouts')}/></>}</>}
 {tab==='calendar'&&<>{client&&<ScheduleForm key={cid} busy={busy} packages={pkgs.map(p=>({...p,remaining:balance((data.session_ledger??[]).filter(l=>l.package_id===p.id) as {delta:number}[])}))} submit={(p,starts,duration_minutes)=>action(()=>rpc('add_appointments',{c:cid,p,starts,duration_minutes}))}/>}<ClassCalendar appointments={data.appointments??[]} memberNames={Object.fromEntries(clients.map(c=>[c.id,c.display_name]))}
 renderActions={a=><>{a.status==='scheduled'&&<><button disabled={busy} onClick={()=>action(async()=>{const result=await rpc('complete_appointment',{a:a.id});if(result!=='completed')throw Error('완료 보류: 종료 시각과 연결 수업권을 확인하세요.')})}>완료</button><button className="secondary" disabled={busy} onClick={()=>{if(confirm('노쇼 처리? 차감·정산은 보류됩니다.'))action(()=>rpc('cancel_appointment',{a:a.id,no_show:true}))}}>노쇼</button></>}{['scheduled','completed'].includes(a.status)&&<button className="secondary" disabled={busy} onClick={()=>{if(confirm('수업 취소 및 필요한 횟수 복구를 진행할까요?'))action(()=>rpc('cancel_appointment',{a:a.id,no_show:false}))}}>취소 / 복구</button>}{a.status==='completed'&&<><button onClick={()=>{CI(a.client_id);nav('session',a.id)}}>기록</button><button className="secondary" disabled={busy} onClick={()=>{if(confirm('자동 완료를 노쇼로 정정할까요? 차감은 복구되고 정산은 보류됩니다.'))action(()=>rpc('cancel_appointment',{a:a.id,no_show:true}))}}>노쇼로 정정</button></>}</>}/></>}
 {tab==='session'&&<><Field label="완료 수업 선택"><select value={aid} onChange={e=>AI(e.target.value)}><option value="">선택</option>{appts.filter(a=>a.status==='completed').map(a=><option key={a.id} value={a.id}>{dt(a.start_at)}</option>)}</select></Field>{appts.some(a=>a.id===aid&&a.status==='completed')?<SessionEditor key={aid} appt={appts.find(a=>a.id===aid)!} records={list('sessions')} busy={busy} action={action}/>:<Empty text="완료한 수업을 선택하세요."/>}</>}
 {tab==='program'&&(client?<ProgramEditor key={cid} program={prog} busy={busy} publish={items=>action(()=>rpc('publish_program',{c:cid,program_items:items}),'새 프로그램 버전 발행 완료')}/>:<Empty text="회원부터 등록하세요."/>)}
 {tab==='finance'&&<Finance cid={cid} clients={clients} appts={data.appointments??[]} payments={data.payments??[]} entries={data.settlement_entries??[]} busy={busy} action={action}/>}</>}
 {role==='member'&&<>{tab==='home'&&<><Card title={`${member?.display_name}님, 오늘의 운동`}><p className="large">{prog?.items.length??0}개</p><button onClick={()=>nav('workout')}>운동 시작</button></Card><Card title="다음 수업"><p>{next?dt(next.start_at):'미정'}</p><p className="large">{rem} / {total}회 남음</p><button className="secondary" onClick={()=>nav('schedule')}>내 수업 달력</button></Card><Card title="최근 피드백"><Feedback items={[...latestSessions.values()].sort((a,b)=>b.published_at.localeCompare(a.published_at)).slice(0,1)}/></Card></>}{tab==='workout'&&(prog?<Workout key={prog.id} p={prog} c={cid} busy={busy} action={action}/>:<Empty text="아직 등록된 운동이 없습니다."/>)}{tab==='progress'&&<Progress symptoms={currentSymptoms} workouts={list('workouts')}/>} {tab==='schedule'&&<><div className="two"><Card title="다음 수업"><strong>{next?dt(next.start_at):'예정된 수업 없음'}</strong></Card><Card title="수업권 잔여"><strong className="large">{rem} / {total}회</strong></Card></div><ClassCalendar appointments={appts} renderActions={a=>{const feedback=latestSessions.get(a.id);return a.status==='completed'&&feedback?<details><summary>수업 피드백 보기</summary><Feedback items={[feedback]}/></details>:null}}/></>}{tab==='feedback'&&<Card title="공개 수업 피드백"><Feedback items={[...latestSessions.values()]}/></Card>}</>}
-{tab==='settings'&&<><Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
+{tab==='settings'&&<>{role==='member'&&member&&<MemberPhoneEditor key={JSON.stringify([member.id,member.phone])} clientId={member.id} phone={member.phone} busy={busy} action={action}/>}<Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
 </main></div>}
 function download(name:string,data:Row[]){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([csv(data)],{type:'text/csv;charset=utf-8'}));a.href=u;a.download=name+'.csv';a.click();URL.revokeObjectURL(u)}
 function AppointmentList({appts,clients=[],onOpen}:{appts:Row[],clients?:Row[],onOpen?:(a:Row)=>void}){return <>{appts.map(a=><div className="line" key={a.id}><div><b>{dt(a.start_at)}</b><small>{clients.find(c=>c.id===a.client_id)?.display_name??''} {stateLabel[a.status]}</small></div>{onOpen&&a.status==='completed'&&<button onClick={()=>onOpen(a)}>기록</button>}</div>)}{!appts.length&&<Empty/>}</>}
-function ClientForm({busy,submit}:{busy:boolean,submit:(name:string,phone:string)=>void}){
+function ClientForm({busy,submit}:{busy:boolean,submit:(name:string,phone:string|null)=>void}){
   const [name,setName]=useState('');
   const [phone,setPhone]=useState('');
   const [error,setError]=useState('');
   return <Card title="회원 등록"><form onSubmit={event=>{
     event.preventDefault();
-    const normalized=koreanMobile(phone);
-    if(!normalized){setError('010으로 시작하는 휴대전화 번호를 입력해 주세요.');return;}
+    const normalized=phone.trim()?koreanMobile(phone):null;
+    if(phone.trim()&&!normalized){setError('010으로 시작하는 휴대전화 번호를 입력해 주세요.');return;}
     setError('');
-    submit(name,normalized);
+    if(!name.trim()){setError('이름을 입력해 주세요.');return;}
+    submit(name.trim(),normalized);
   }}>
-    <Field label="이름"><input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></Field>
-    <Field label="휴대전화 번호"><input required type="tel" value={phone} placeholder="010-1234-5678"
+    <Field label="이름"><input required autoComplete="off" placeholder="예: 김민서" maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></Field>
+    <Field label="휴대전화 번호 (선택)"><input type="tel" value={phone} placeholder="010-1234-5678"
       onChange={e=>setPhone(e.target.value)}/></Field>
     <p role="status">{error}</p>
     <button disabled={busy}>등록</button>
   </form></Card>;
+}
+
+function MemberPhoneEditor({clientId,phone,busy,action}:{clientId:string,phone?:string|null,busy:boolean,action:Action}){
+  const [draft,setDraft]=useState('');
+  const [error,setError]=useState('');
+  const heading=phone?'전화번호 변경':'전화번호 추가';
+  return <Card title={heading}>
+    {phone&&<p>현재 번호 {phone.replace(/^\+8210(\d{4})(\d{4})$/,'010-$1-$2')}</p>}
+    <form onSubmit={event=>{
+      event.preventDefault();
+      const normalized=koreanMobile(draft);
+      if(!normalized){setError('010으로 시작하는 휴대전화 번호를 입력해 주세요.');return;}
+      if(normalized===phone){setError('현재 번호와 같습니다.');return;}
+      setError('');
+      void action(async()=>{
+        const {data,error}=await db!.functions.invoke('member-enroll',{body:{
+          action:'change-phone',clientId,phone:normalized,
+        }});
+        if(error){
+          const details=await error.context?.json?.().catch(()=>null);
+          if(details?.code==='phone_in_use')throw Error('이미 등록된 전화번호입니다.');
+          throw Error('전화번호를 저장하지 못했습니다. 권한과 연결을 확인한 뒤 다시 시도해 주세요.');
+        }
+        if(!data?.ok)throw Error('전화번호를 저장하지 못했습니다.');
+      },'전화번호를 저장했습니다.');
+    }}>
+      <Field label="새 휴대전화 번호"><input required type="tel" value={draft} placeholder="010-1234-5678"
+        onChange={event=>{setDraft(event.target.value);setError('');}}/></Field>
+      <p className="muted">전화번호로 로그인하는 회원은 저장한 번호와 기존 비밀번호로 로그인합니다.</p>
+      {error&&<p role="status">{error}</p>}
+      <button disabled={busy}>전화번호 저장</button>
+    </form>
+  </Card>;
 }
 
 function MemberInvite({clientId,busy,action}:{clientId:string,busy:boolean,action:Action}){

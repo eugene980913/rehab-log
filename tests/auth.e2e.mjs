@@ -121,19 +121,20 @@ try {
     .getByText('테스트 회원', { exact: true }).waitFor();
   const phoneFixture = '+821000000018';
   const fixturePassword = 'A fictional account test 18';
-  await trainerPage.getByLabel('이름', { exact: true }).fill('전화 테스트 회원');
-  await trainerPage.getByLabel('휴대전화 번호', { exact: true }).fill('010-0000-0018');
+  await trainerPage.getByLabel('이름', { exact: true }).fill('김민서');
   await trainerPage.getByRole('button', { name: '등록', exact: true }).click();
-  const phoneRow = trainerPage.locator('.line').filter({ hasText: '전화 테스트 회원' });
+  const phoneRow = trainerPage.locator('.line').filter({ hasText: '김민서' });
   await phoneRow.getByRole('button', { name: '상세', exact: true }).click();
+  await phoneRow.getByText('연락처 미등록', { exact: false }).waitFor();
+  await trainerPage.getByLabel('새 휴대전화 번호').fill('010-0000-0018');
+  await trainerPage.getByRole('button', { name: '전화번호 저장' }).click();
+  await phoneRow.getByText(phoneFixture, { exact: false }).waitFor();
   await trainerPage.getByRole('button', { name: '초대 링크 만들기' }).click();
   const inviteInput = trainerPage.getByLabel('회원 등록 링크');
   await inviteInput.waitFor();
   const invite = await inviteInput.inputValue();
   assert.match(invite, /#member-invite=[a-f0-9]{64}$/);
-  await logout(trainerPage);
-  await trainerContext.close();
-  console.log('PASS trainer OTP, invalid OTP rejection, role access, logout');
+  console.log('PASS trainer OTP, invalid OTP rejection, Hangul name-only registration and phone addition');
 
   const memberContext = await browser.newContext(options);
   const memberPage = await memberContext.newPage();
@@ -145,6 +146,21 @@ try {
   await health.locator('..').getByRole('button', { name: '별도 동의' }).click();
   await memberPage.getByRole('heading', { name: '테스트 회원님, 오늘의 운동' }).waitFor();
   assert.equal(await memberPage.getByRole('button', { name: '정산', exact: true }).count(), 0);
+  const forbidden = execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1', '-At'], {input: `
+    begin;
+    select set_config('request.jwt.claim.sub', (select id::text from auth.users where email='${member}'), true);
+    select set_config('test.other_client', (select id::text from public.clients where phone='${phoneFixture}'), true);
+    set local role authenticated;
+    do $
+    begin
+      perform public.prepare_member_phone_change(current_setting('test.other_client')::uuid, '+821000000029');
+      raise exception 'Cross-member phone change unexpectedly accepted';
+    exception when insufficient_privilege then null;
+    end
+    $;
+    rollback;
+  `});
+  assert.match(forbidden.toString(), /ROLLBACK/);
   await memberPage.getByRole('button', { name: '운동 시작' }).click();
   await memberPage.getByRole('checkbox', { name: '의자에서 일어서기' }).check();
   await memberPage.getByRole('button', { name: '운동 기록 저장' }).click();
@@ -173,7 +189,7 @@ try {
     await phonePage.getByRole('heading', { name: title }).locator('..')
       .getByRole('button', { name: '별도 동의' }).click();
   }
-  await phonePage.getByRole('heading', { name: '전화 테스트 회원님, 오늘의 운동' }).waitFor();
+  await phonePage.getByRole('heading', { name: '김민서님, 오늘의 운동' }).waitFor();
   execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1'], {
     input: `
       insert into public.appointments(client_id,start_at,end_at,status)
@@ -195,18 +211,36 @@ try {
   await calendar.getByText('표시할 수업이 없습니다.').waitFor();
   await calendar.getByRole('button', {name:'이번 달',exact:true}).click();
   await completed.waitFor();
+  await phonePage.getByRole('button', { name: '설정', exact: true }).click();
+  await phonePage.getByLabel('새 휴대전화 번호').fill('010-0000-0019');
+  await phonePage.getByRole('button', { name: '전화번호 저장' }).click();
+  await phonePage.getByText('현재 번호 010-0000-0019', { exact: true }).waitFor();
+
+  await trainerPage.getByRole('button', { name: '새로고침', exact: true }).click();
+  await phoneRow.getByText('+821000000019', { exact: false }).waitFor();
+  await trainerPage.getByLabel('새 휴대전화 번호').fill('010-0000-0020');
+  await trainerPage.getByRole('button', { name: '전화번호 저장' }).click();
+  await phoneRow.getByText('+821000000020', { exact: false }).waitFor();
+  await logout(trainerPage);
+  await trainerContext.close();
+
   await phonePage.goto(appUrl + '/?login=member');
-  await phonePage.getByRole('heading', {name:'전화 테스트 회원님, 오늘의 운동'}).waitFor();
+  await phonePage.getByRole('heading', {name:'김민서님, 오늘의 운동'}).waitFor();
   await logout(phonePage, '회원 로그인');
   await phonePage.getByLabel('휴대전화 번호').fill(phoneFixture);
   await phonePage.getByLabel('비밀번호', {exact:true}).fill(fixturePassword);
   await phonePage.getByRole('button', {name:'로그인',exact:true}).click();
-  await phonePage.getByRole('heading', {name:'전화 테스트 회원님, 오늘의 운동'}).waitFor();
+  await phonePage.getByText('로그인하지 못했습니다.', { exact: false }).waitFor();
+  await phonePage.getByLabel('휴대전화 번호').fill('010-0000-0020');
+  await phonePage.getByRole('button', {name:'로그인',exact:true}).click();
+  await phonePage.getByRole('heading', {name:'김민서님, 오늘의 운동'}).waitFor();
+  await phonePage.getByRole('button', {name:'내 수업 달력',exact:true}).click();
+  await completed.waitFor();
   await phoneContext.close();
   const used = execFileSync('psql', [databaseUrl, '-Atc',
     "select count(*) from app_private.member_invites"]).toString().trim();
   assert.equal(used, '0', 'The used invitation must be consumed');
-  console.log('PASS trainer invite, member enrollment without email, calendar and password re-login');
+  console.log('PASS phone changes by member and trainer, old phone rejected, calendar and password preserved');
 
   const result = execFileSync('psql', [databaseUrl, '-Atc', 'select count(*) from public.workouts']);
   assert.equal(result.toString().trim(), '1', 'Expected one persisted member workout');
