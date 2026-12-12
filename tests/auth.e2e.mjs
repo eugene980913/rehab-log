@@ -97,8 +97,10 @@ async function login(page, email, checkIncorrectCode) {
 }
 
 async function logout(page) {
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+  const logoutButton = page.locator('main > header').getByRole('button', {
+    name: '로그아웃', exact: true,
+  });
+  await logoutButton.click();
   const loginHeading = page.getByRole('heading', { name: '이메일로 로그인' });
   await loginHeading.waitFor();
   await page.reload();
