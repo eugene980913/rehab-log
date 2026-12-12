@@ -129,6 +129,18 @@ try {
   await trainerPage.getByLabel('새 휴대전화 번호').fill('010-0000-0018');
   await trainerPage.getByRole('button', { name: '전화번호 저장' }).click();
   await phoneRow.getByText(phoneFixture, { exact: false }).waitFor();
+  await trainerPage.getByText('Docs · Sheets 원본 가져오기', { exact: true }).click();
+  const original = JSON.stringify({
+    sourceType: 'google_sheet',
+    sourceKey: 'fictional-source-id:123',
+    records: [{ locator: '행 2', sourceDate: '2026-12-13', reportedDate: '2026-12-12', raw: ['2026-12-13', '가상 운동', null] }],
+  });
+  for (const result of ['1건을 검토용으로 보관했습니다.', '이미 보관한 기록입니다.']) {
+    await trainerPage.getByLabel('가져오기 JSON').fill(original);
+    await trainerPage.getByRole('button', { name: '원본 보관' }).click();
+    await trainerPage.getByText(result, { exact: true }).waitFor();
+    await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
+  }
   await trainerPage.getByRole('button', { name: '초대 링크 만들기' }).click();
   const inviteInput = trainerPage.getByLabel('회원 등록 링크');
   await inviteInput.waitFor();
@@ -156,6 +168,13 @@ try {
       perform public.prepare_member_phone_change(current_setting('test.other_client')::uuid, '+821000000029');
       raise exception 'Cross-member phone change unexpectedly accepted';
     exception when insufficient_privilege then null;
+    end
+    $;
+    do $
+    begin
+      if exists (select 1 from public.member_source_records) then
+        raise exception 'A member can read private source records';
+      end if;
     end
     $;
     rollback;
