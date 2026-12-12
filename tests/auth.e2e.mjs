@@ -137,7 +137,13 @@ try {
   });
   for (const result of ['1건을 검토용으로 보관했습니다.', '이미 보관한 기록입니다.']) {
     await trainerPage.getByLabel('가져오기 JSON').fill(original);
+    const importResponse = trainerPage.waitForResponse(response => new URL(response.url()).pathname.endsWith('/stage_member_source'));
     await trainerPage.getByRole('button', { name: '원본 보관' }).click();
+    const staged = await importResponse;
+    if (!staged.ok()) {
+      const { code, message } = await staged.json();
+      assert.fail(`Staging fixture returned HTTP ${staged.status()} (${code}): ${message}`);
+    }
     await trainerPage.getByText(result, { exact: true }).waitFor();
     await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
   }

@@ -80,5 +80,5 @@ jobs:
       - name: Show non-sensitive enrollment diagnostics
         if: failure()
         run: |
-          docker logs supabase_edge_runtime_rehab-log 2>&1 | grep -E 'enrollment check failed|enrollment Auth insert failed|module not found|worker boot error' || true
-          grep -E 'enrollment check failed|enrollment Auth insert failed|module not found|worker boot error' "${RUNNER_TEMP}/rehab-functions.log" || true
+          docker logs supabase_edge_runtime_rehab-log 2>&1 | grep -E 'enrollment check failed|enrollment Auth insert failed|phone change check failed|phone change Auth update failed|module not found|worker boot error' || true
+          grep -E 'enrollment check failed|enrollment Auth insert failed|phone change check failed|phone change Auth update failed|module not found|worker boot error' "${RUNNER_TEMP}/rehab-functions.log" || true

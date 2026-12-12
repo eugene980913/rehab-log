@@ -38,7 +38,7 @@ declare
   w uuid;
   source_row public.member_source_imports;
   item jsonb;
-  locator text;
+  record_locator text;
   content jsonb;
   src_date date;
   reported date;
@@ -65,9 +65,9 @@ begin
   end if;
 
   for item in select value from jsonb_array_elements(batch) loop
-    locator := item->>'locator';
+    record_locator := item->>'locator';
     content := item->'raw';
-    if jsonb_typeof(item) is distinct from 'object' or locator is null or length(trim(locator)) not between 1 and 160
+    if jsonb_typeof(item) is distinct from 'object' or record_locator is null or length(trim(record_locator)) not between 1 and 160
        or coalesce(jsonb_typeof(content),'null') not in ('object','array','string') then
       raise exception 'invalid source record' using errcode='22023';
     end if;
@@ -80,7 +80,7 @@ begin
     insert into public.member_source_records (
       import_id,client_id,locator,source_date,reported_date,raw,content_hash,date_status,imported_by
     ) values (
-      source_row.id,c,locator,src_date,reported,content,
+      source_row.id,c,record_locator,src_date,reported,content,
       sha256(convert_to(jsonb_build_array(src_date,reported,content)::text,'UTF8')),
       case when src_date is null then 'missing'
            when reported is not null and src_date<>reported then 'conflict' else 'unverified' end,
