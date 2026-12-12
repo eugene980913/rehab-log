@@ -24,6 +24,7 @@
 - Node 단위 테스트 12/12 통과. GitHub Actions에서 TypeScript 검사와 Vite 빌드 통과.
 - Supabase CLI 격리 DB에서 마이그레이션과 `tests/db_smoke.sql` 통과. 회원과 트레이너 간 데이터 격리, 내부 기록·정산 접근 차단, 수업권 중복 차감 방지와 완료 취소 시 복구를 확인했다.
 - [공개 데모](https://eugene980913.github.io/rehab-log/)에서 수업권 8회 → 7회 → 8회, 카드 정산 표시, 회원 탭 전환과 운동 완료 체크를 검증했다.
-- 운영 Supabase 연결, 실제 SMTP 및 OTP, 동시성, iPhone Safari, 실제 회원 E2E 및 개인정보 처리 검증은 남아 있다. 패키지 잠금 파일은 아직 없다.
+- [이메일 OTP 브라우저 테스트](https://github.com/eugene980913/rehab-log/actions/runs/48946115071)에서 Chromium과 iPhone 13 설정의 WebKit이 모두 통과했다. 격리된 Supabase와 로컬 메일함에서 가상 트레이너·회원 계정의 OTP 발급과 오입력 거부, 역할별 화면, 별도 동의, 운동 기록의 DB 저장, 로그아웃 후 세션 종료를 검증했다.
+- 호스팅 Supabase 연결, 외부 SMTP 발송 및 OTP 수신, 동시성, iPhone Safari 실기기, 실제 회원 E2E 및 개인정보 처리 검증은 남아 있다. 패키지 잠금 파일은 아직 없다.
 
 [GitHub Actions 검증 기록](https://github.com/eugene980913/rehab-log/actions/runs/48944909755)
