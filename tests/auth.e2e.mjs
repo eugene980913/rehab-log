@@ -147,6 +147,13 @@ try {
     await trainerPage.getByText(result, { exact: true }).waitFor();
     await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
   }
+  const verified = JSON.parse(original);
+  verified.records[0].verifiedDate = '2026-12-12';
+  await trainerPage.getByLabel('가져오기 JSON').fill(JSON.stringify(verified));
+  await trainerPage.getByRole('button', { name: '원본 보관' }).click();
+  await trainerPage.getByText('행 2 · 2026-12-12 · 수업일 확인', { exact: true }).click();
+  await trainerPage.getByText('확정 수업일 2026-12-12 · 원본 날짜 2026-12-13', { exact: true }).waitFor();
+  await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
   await trainerPage.getByRole('button', { name: '초대 링크 만들기' }).click();
   const inviteInput = trainerPage.getByLabel('회원 등록 링크');
   await inviteInput.waitFor();
@@ -243,8 +250,9 @@ try {
 
   await trainerPage.getByRole('button', { name: '새로고침', exact: true }).click();
   await phoneRow.getByText('+821000000019', { exact: false }).waitFor();
-  await trainerPage.getByLabel('새 휴대전화 번호').fill('010-0000-0020');
-  await trainerPage.getByRole('button', { name: '전화번호 저장' }).click();
+  const trainerPhoneEditor = trainerPage.getByText('현재 번호 010-0000-0019', { exact: true }).locator('..');
+  await trainerPhoneEditor.getByLabel('새 휴대전화 번호').fill('010-0000-0020');
+  await trainerPhoneEditor.getByRole('button', { name: '전화번호 저장' }).click();
   await phoneRow.getByText('+821000000020', { exact: false }).waitFor();
   await logout(trainerPage);
   await trainerContext.close();
@@ -252,7 +260,7 @@ try {
   await phonePage.goto(appUrl + '/?login=member');
   await phonePage.getByRole('heading', {name:'김민서님, 오늘의 운동'}).waitFor();
   await logout(phonePage, '회원 로그인');
-  await phonePage.getByLabel('휴대전화 번호').fill(phoneFixture);
+  await phonePage.getByLabel('휴대전화 번호').fill('010-0000-0019');
   await phonePage.getByLabel('비밀번호', {exact:true}).fill(fixturePassword);
   await phonePage.getByRole('button', {name:'로그인',exact:true}).click();
   await phonePage.getByText('로그인하지 못했습니다.', { exact: false }).waitFor();
