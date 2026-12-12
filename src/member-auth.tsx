@@ -33,7 +33,10 @@ export function MemberAuth({ db }: { db: SupabaseClient }) {
         inviteFromUrl = '';
         setMode('login');
       }
-      const { error } = await db.auth.signInWithPassword({ phone: normalized, password });
+      const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normalized));
+      const identity = Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('');
+      const email = identity.slice(0,48) + '@members.rehablog.example.com';
+      const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) setMessage('로그인하지 못했습니다. 전화번호와 비밀번호를 확인해 주세요.');
     } catch {
       setMessage('연결에 실패했습니다. 다시 시도해 주세요.');

@@ -45,7 +45,6 @@ jobs:
         run: |
           supabase init
           sed -i '/^\[auth\]$/,/^\[/ s/^enable_signup = true/enable_signup = false/' supabase/config.toml
-          sed -i '/^\[auth.sms\]$/,/^\[/ s/^enable_signup = false/enable_signup = true/' supabase/config.toml
           cat >> supabase/config.toml <<'TOML'
 
           [auth.email.template.magic_link]

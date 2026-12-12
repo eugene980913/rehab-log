@@ -43,8 +43,11 @@ Deno.serve(async (request) => {
     if (!permitted) return reply(400);
 
     // The database trigger rechecks the invite and binds the member in the Auth creation transaction.
+    const identityDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(phone));
+    const identity = Array.from(new Uint8Array(identityDigest), b => b.toString(16).padStart(2, '0')).join('');
+    const email = identity.slice(0,48) + '@members.rehablog.example.com';
     const { error } = await admin.auth.admin.createUser({
-      phone, password, phone_confirm: true,
+      email, password, email_confirm: true,
       app_metadata: { rehab_member_invite: hash },
     });
     if (error) console.warn('enrollment Auth insert failed', error.status, error.code);
