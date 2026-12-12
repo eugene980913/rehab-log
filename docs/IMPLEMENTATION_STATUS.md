@@ -19,4 +19,11 @@
 
 설계 결정: 초기 개발 속도를 위해 논리 ERD의 일부 도메인(가설·운동·수업 개정)을 JSONB에 담았다. 내부 기록은 `sessions`, 회원 공개는 `shared_feedback`으로 물리 분리. 정산은 별도 테이블 및 RLS. 정규화된 운동 라이브러리·가설 검증 테이블 등은 다음 migration에서 확장할 계획이나 미구현. 요구사항 원본의 정규화 모델을 대체할 최종 결정이 아니다. 명세의 파일 구조 및 라이브러리 일부는 초기 구현으로 단순화했다.
 
-검증: Node 단위 테스트 12/12 통과, domain.ts strict 타입 검사 통과, main.tsx TypeScript transpile 구문 검사 통과. npm registry DNS 차단으로 React/Supabase 의존성 설치 및 전체 빌드 미실행. PostgreSQL 서버/접속 정보 없음으로 migration/DB 테스트 미실행. 실제 SMTP, PWA 실기기, 배포/개인정보 검증 미실행. 패키지 잠금 파일 미생성. 실제 회원 데이터 미입력.
+## 검증 결과
+
+- Node 단위 테스트 12/12 통과. GitHub Actions에서 TypeScript 검사와 Vite 빌드 통과.
+- Supabase CLI 격리 DB에서 마이그레이션과 `tests/db_smoke.sql` 통과. 회원과 트레이너 간 데이터 격리, 내부 기록·정산 접근 차단, 수업권 중복 차감 방지와 완료 취소 시 복구를 확인했다.
+- [공개 데모](https://eugene980913.github.io/rehab-log/)에서 수업권 8회 → 7회 → 8회, 카드 정산 표시, 회원 탭 전환과 운동 완료 체크를 검증했다.
+- 운영 Supabase 연결, 실제 SMTP 및 OTP, 동시성, iPhone Safari, 실제 회원 E2E 및 개인정보 처리 검증은 남아 있다. 패키지 잠금 파일은 아직 없다.
+
+[GitHub Actions 검증 기록](https://github.com/eugene980913/rehab-log/actions/runs/48944909755)

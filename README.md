@@ -1,10 +1,14 @@
 # Rehab Log — 개발 초안 v0.1.0 (2026-12-12)
 
-PRD / App Plan / Screen Spec 원본은 `docs/`에 포함. **실제 회원 정보를 입력하기 전 반드시 출시 게이트를 통과해야 하는 개발 버전**이다. 앱 소스와 Supabase migration 작성 완료, 의존성 설치·실제 DB·E2E 미검증. 현재 배포된 서비스 없음.
+[공개 데모 열기](https://eugene980913.github.io/rehab-log/) · [자동 검증 결과](https://github.com/eugene980913/rehab-log/actions/runs/48944909755)
+
+데모는 가상 회원의 수업권 차감·복구, 카드 정산 예시, 운동 완료 기록을 체험할 수 있는 GitHub Pages 버전이다. 체험 기록은 브라우저 화면에만 유지된다.
+
+PRD / App Plan / Screen Spec 원본은 `docs/`에 있다. React 전체 빌드와 격리된 Supabase DB의 권한·수업권 테스트를 통과했다. 운영용 이메일 OTP, 실제 기기 및 회원 E2E 검증이 남아 있다. 현재 실제 회원을 받는 운영 배포는 없다.
 
 ## 1. Windows에서 로컬 실행
 
-Node.js 22 이상과 npm, 인터넷 연결이 필요하다. PowerShell에서 ZIP 압축 해제 후 프로젝트 폴더로 이동한다.
+Node.js 22 이상과 npm, 인터넷 연결이 필요하다. 저장소를 복제하거나 ZIP을 압축 해제한 뒤 프로젝트 폴더에서 PowerShell을 실행한다.
 
 ```powershell
 npm install
@@ -48,7 +52,7 @@ commit;
 
 - `npm test`: 의존성 설치 없이도 Node 22로 실행 가능. 계산·반복 일정·JSON 검증·CSV 등 단위 테스트.
 - `npm run build`: 의존성 설치 후 전체 TypeScript 및 Vite 빌드 검증.
-- `tests/db_smoke.sql`: **격리된 개발 DB에서** 실행. 테스트용 계정/회원 4명 생성, RLS, 구매/완료/취소 중복, 잔액 부족, 피드백, 수행 저장, 정산 및 내부 자료 차단. 전체 rollback. 실제 Supabase 테스트 환경에서 실행 및 보완 필요. 권한 테스트 실패 시 배포 금지.
+- `tests/db_smoke.sql`: **격리된 개발 DB에서** 실행. 테스트용 계정/회원 4명 생성, RLS, 구매/완료/취소 중복, 잔액 부족, 피드백, 수행 저장, 정산 및 내부 자료 차단. 전체 rollback. GitHub Actions에서 Supabase CLI로 시작한 격리 DB에서 통과했다. 권한 테스트 실패 시 배포 금지.
 - `docs/TEST_PLAN.md`: 브라우저 E2E 및 동시성, iOS, 복구 절차. 현재 미실행.
 
 ## 4. Cloudflare 무료 정적 배포 (검증 후)
