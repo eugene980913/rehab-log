@@ -163,20 +163,20 @@ try {
     select set_config('request.jwt.claim.sub', (select id::text from auth.users where email='${member}'), true);
     select set_config('test.other_client', (select id::text from public.clients where phone='${phoneFixture}'), true);
     set local role authenticated;
-    do $
+    do $test$
     begin
       perform public.prepare_member_phone_change(current_setting('test.other_client')::uuid, '+821000000029');
       raise exception 'Cross-member phone change unexpectedly accepted';
     exception when insufficient_privilege then null;
     end
-    $;
-    do $
+    $test$;
+    do $test$
     begin
       if exists (select 1 from public.member_source_records) then
         raise exception 'A member can read private source records';
       end if;
     end
-    $;
+    $test$;
     rollback;
   `});
   assert.match(forbidden.toString(), /ROLLBACK/);
