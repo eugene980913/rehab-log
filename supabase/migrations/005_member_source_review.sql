@@ -74,7 +74,8 @@ begin
       raise exception 'invalid source record' using errcode='22023';
     end if;
     if (item->>'sourceDate' is not null and item->>'sourceDate' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-       or (item->>'reportedDate' is not null and item->>'reportedDate' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+       or (item->>'reportedDate' is not null and item->>'reportedDate' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+       or (item->>'verifiedDate' is not null and item->>'verifiedDate' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') then
       raise exception 'invalid source date' using errcode='22023';
     end if;
     src_date := (item->>'sourceDate')::date;
@@ -87,57 +88,6 @@ begin
       sha256(convert_to(jsonb_build_array(src_date,reported,verified,content)::text,'UTF8')),
       case when verified is not null then 'verified'
            when src_date is null then 'missing'
-           when reported is not null and src_date<>reported then 'conflict' else 'unverified' end,
-      auth.uid()
-    ) on conflict (import_id,locator,content_hash) do nothing;
-    get diagnostics inserted = row_count;
-    total := total+inserted;
-  end loop;
-  return total;
-end;
-$$;
-
-revoke all on function public.stage_member_source(uuid,text,text,jsonb) from public, anon, authenticated;
-grant execute on function public.stage_member_source(uuid,text,text,jsonb) to authenticated;
-
-commit;
-)
-       or (item->>'verifiedDate' is not null and item->>'verifiedDate' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
-      raise exception 'invalid source date' using errcode='22023';
-    end if;
-    src_date := (item->>'sourceDate')::date;
-    reported := (item->>'reportedDate')::date;
-    insert into public.member_source_records (
-      import_id,client_id,locator,source_date,reported_date,raw,content_hash,date_status,imported_by
-    ) values (
-      source_row.id,c,record_locator,src_date,reported,content,
-      sha256(convert_to(jsonb_build_array(src_date,reported,content)::text,'UTF8')),
-      case when src_date is null then 'missing'
-           when reported is not null and src_date<>reported then 'conflict' else 'unverified' end,
-      auth.uid()
-    ) on conflict (import_id,locator,content_hash) do nothing;
-    get diagnostics inserted = row_count;
-    total := total+inserted;
-  end loop;
-  return total;
-end;
-$$;
-
-revoke all on function public.stage_member_source(uuid,text,text,jsonb) from public, anon, authenticated;
-grant execute on function public.stage_member_source(uuid,text,text,jsonb) to authenticated;
-
-commit;
-) then
-      raise exception 'invalid source date' using errcode='22023';
-    end if;
-    src_date := (item->>'sourceDate')::date;
-    reported := (item->>'reportedDate')::date;
-    insert into public.member_source_records (
-      import_id,client_id,locator,source_date,reported_date,raw,content_hash,date_status,imported_by
-    ) values (
-      source_row.id,c,record_locator,src_date,reported,content,
-      sha256(convert_to(jsonb_build_array(src_date,reported,content)::text,'UTF8')),
-      case when src_date is null then 'missing'
            when reported is not null and src_date<>reported then 'conflict' else 'unverified' end,
       auth.uid()
     ) on conflict (import_id,locator,content_hash) do nothing;
