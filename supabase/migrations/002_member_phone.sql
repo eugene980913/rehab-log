@@ -60,6 +60,9 @@ declare
 begin
   invite_hash := new.raw_app_meta_data->>'rehab_member_invite';
   if invite_hash is null then return new; end if;
+  if tg_op='UPDATE' and (old.raw_app_meta_data->>'rehab_member_invite') is not distinct from invite_hash then
+    return new;
+  end if;
   -- Lock the client first, in the same order as invite issuance. Recheck the invite after locking.
   select x.* into c from public.clients x join app_private.member_invites i on i.client_id=x.id
     where i.token_hash=decode(invite_hash,'hex')
@@ -75,7 +78,8 @@ begin
 end;
 $$;
 
-create trigger rehab_attach_phone_member after insert on auth.users
+-- Supabase Auth may set app metadata in an update within its create-user transaction.
+create trigger rehab_attach_phone_member after insert or update of raw_app_meta_data on auth.users
 for each row execute function app_private.attach_phone_member();
 
 revoke all on function public.create_phone_client(uuid,text,text) from public, anon, authenticated;

@@ -42,7 +42,7 @@ Deno.serve(async (request) => {
     }
     if (!permitted) return reply(400);
 
-    // The database trigger rechecks the invite and binds the member in the Auth insert transaction.
+    // The database trigger rechecks the invite and binds the member in the Auth creation transaction.
     const { error } = await admin.auth.admin.createUser({
       phone, password, phone_confirm: true,
       app_metadata: { rehab_member_invite: hash },
