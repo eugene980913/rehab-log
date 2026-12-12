@@ -2,6 +2,11 @@ name: Build hosted staging app
 
 on:
   workflow_dispatch:
+    inputs:
+      publishable_key:
+        description: 'Optional public Supabase publishable key for this build'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -12,7 +17,7 @@ jobs:
     timeout-minutes: 10
     env:
       VITE_SUPABASE_URL: ${{ vars.REHAB_STAGING_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.REHAB_STAGING_SUPABASE_KEY }}
+      VITE_SUPABASE_ANON_KEY: ${{ inputs.publishable_key || vars.REHAB_STAGING_SUPABASE_KEY }}
       VITE_PRIVACY_NOTICE: "테스트 계정으로 개인정보 동의 기능을 확인합니다. 실제 회원 정보를 입력하지 마세요."
       VITE_HEALTH_NOTICE: "가상 운동 기록으로 건강정보 동의 기능을 확인합니다. 실제 건강정보를 입력하지 마세요."
     steps:
