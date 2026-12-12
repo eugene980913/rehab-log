@@ -21,6 +21,8 @@ npm run dev
 
 ## 2. 무료 Supabase 준비 (실제 운영 전 테스트 프로젝트만)
 
+외부 이메일과 iPhone 실기기를 점검할 때는 [호스팅 테스트 절차](docs/HOSTED_STAGING.md)를 따른다.
+
 1. Supabase Free 프로젝트를 만들고 가능한 경우 Seoul 리전을 선택한다. 결제 플랜을 자동 변경하지 않는다.
 2. SQL Editor에서 `supabase/migrations/001_core.sql` 전체를 새 DB에 한 번 실행한다. 기존 데이터베이스에 그대로 적용하지 않는다.
 3. Auth에서 공개 가입 차단, 이메일 OTP 템플릿에 `{{ .Token }}`을 포함하도록 설정. Custom SMTP 무료 계정의 발신 인증, 발송 한도, 수신 테스트를 완료한다. 무료 발신 도메인 조건이 실패하면 출시를 보류한다.

@@ -1,0 +1,32 @@
+name: Build hosted staging app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: ${{ vars.REHAB_STAGING_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.REHAB_STAGING_SUPABASE_KEY }}
+      VITE_PRIVACY_NOTICE: "테스트 계정으로 개인정보 동의 기능을 확인합니다. 실제 회원 정보를 입력하지 마세요."
+      VITE_HEALTH_NOTICE: "가상 운동 기록으로 건강정보 동의 기능을 확인합니다. 실제 건강정보를 입력하지 마세요."
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/check-staging-config.mjs
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehab-log-staging-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3

@@ -28,3 +28,5 @@
 - 호스팅 Supabase 연결, 외부 SMTP 발송 및 OTP 수신, 동시성, iPhone Safari 실기기, 실제 회원 E2E 및 개인정보 처리 검증은 남아 있다. 패키지 잠금 파일은 아직 없다.
 
 [GitHub Actions 검증 기록](https://github.com/eugene980913/rehab-log/actions/runs/48944909755)
+
+호스팅 테스트 앱을 생성하는 수동 빌드와 [설정 절차](HOSTED_STAGING.md)를 추가했다. 호스팅 프로젝트 연결 및 외부 SMTP 테스트 결과는 확인 후 이 문서에 기록한다.
