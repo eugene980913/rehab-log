@@ -158,7 +158,16 @@ try {
   await phonePage.getByRole('heading', { name: '회원 계정 등록' }).waitFor();
   await phonePage.getByLabel('휴대전화 번호').fill(phoneFixture);
   await phonePage.getByLabel('새 비밀번호').fill(fixturePassword);
+  const enrollmentResponse = phonePage.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith('/member-enroll') && response.request().method()==='POST');
+  phonePage.on('response', response => {
+    if (new URL(response.url()).pathname === '/auth/v1/token') console.log('Phone sign-in HTTP', response.status());
+  });
+  phonePage.on('requestfailed', request => {
+    if (new URL(request.url()).pathname.endsWith('/member-enroll')) console.log('Enrollment request failed', request.failure()?.errorText);
+  });
   await phonePage.getByRole('button', { name: '등록하고 로그인' }).click();
+  assert.equal((await enrollmentResponse).status(), 200, 'The isolated enrollment function must accept the issued invite');
   await phonePage.getByRole('heading', { name: '개인정보 동의', exact: true }).waitFor();
   for (const title of ['개인정보 수집 및 이용','건강정보 처리']) {
     await phonePage.getByRole('heading', { name: title }).locator('..')

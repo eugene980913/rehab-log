@@ -11,7 +11,7 @@ Deno.serve(async (request) => {
   if (origin && !origins.has(origin)) return new Response(null, { status: 403 });
   const headers = new Headers({
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info',
+    'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info, x-region, x-supabase-api-version',
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   });
@@ -36,7 +36,10 @@ Deno.serve(async (request) => {
     const { data: permitted, error: checkError } = await admin.rpc('check_member_invite', {
       p_phone: phone, p_token_hash: hash,
     });
-    if (checkError) return reply(503);
+    if (checkError) {
+      console.warn('enrollment check failed', checkError.code);
+      return reply(503);
+    }
     if (!permitted) return reply(400);
 
     // The database trigger rechecks the invite and binds the member in the Auth insert transaction.
@@ -44,6 +47,7 @@ Deno.serve(async (request) => {
       phone, password, phone_confirm: true,
       app_metadata: { rehab_member_invite: hash },
     });
+    if (error) console.warn('enrollment Auth insert failed', error.status, error.code);
     return error ? reply(400) : reply(200, true);
   } catch {
     return reply(400);

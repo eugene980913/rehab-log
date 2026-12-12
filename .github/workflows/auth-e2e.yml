@@ -78,3 +78,8 @@ jobs:
             sleep 1
           done
           REHAB_LOCAL_SERVICE_KEY="${SERVICE_ROLE_KEY:?Missing local service key}" node tests/auth.e2e.mjs "$REHAB_TEST_BROWSER"
+      - name: Show non-sensitive enrollment diagnostics
+        if: failure()
+        run: |
+          docker logs supabase_edge_runtime_rehab-log 2>&1 | grep -E 'enrollment check failed|enrollment Auth insert failed|module not found|worker boot error' || true
+          grep -E 'enrollment check failed|enrollment Auth insert failed|module not found|worker boot error' "${RUNNER_TEMP}/rehab-functions.log" || true
