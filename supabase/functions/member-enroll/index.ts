@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const origins = new Set([
+  'https://rehab-log-production.eugene980913.workers.dev',
   'https://rehab-log-staging.eugene980913.workers.dev',
   'http://127.0.0.1:4173',
   'http://localhost:5173',

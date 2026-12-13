@@ -1,0 +1,45 @@
+name: Build hosted production app
+
+on:
+  workflow_dispatch:
+    inputs:
+      supabase_url:
+        description: 'Production Supabase project URL'
+        required: true
+        type: string
+      publishable_key:
+        description: 'Public Supabase publishable key for the production project'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: ${{ inputs.supabase_url }}
+      VITE_SUPABASE_ANON_KEY: ${{ inputs.publishable_key }}
+      VITE_PRIVACY_NOTICE: ${{ vars.REHAB_PRODUCTION_PRIVACY_NOTICE }}
+      VITE_HEALTH_NOTICE: ${{ vars.REHAB_PRODUCTION_HEALTH_NOTICE }}
+      VITE_TRAINER_AUTH_LINK: "true"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Validate public production configuration
+        run: |
+          node scripts/check-staging-config.mjs
+          node -e 'if (new URL(process.env.VITE_SUPABASE_URL).hostname === "ujsvadmsrkdsmzkffjpo.supabase.co") throw Error("Production cannot use the staging project")'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehab-log-production-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
