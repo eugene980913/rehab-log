@@ -154,6 +154,17 @@ try {
   await trainerPage.getByText('행 2 · 2026-12-12 · 수업일 확인', { exact: true }).click();
   await trainerPage.getByText('확정 수업일 2026-12-12 · 원본 날짜 2026-12-13', { exact: true }).waitFor();
   await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
+  await trainerPage.getByLabel('Google Docs 링크').fill('https://docs.google.com/document/d/fictional-docs-source/edit');
+  await trainerPage.getByLabel('Google Docs 본문').fill('가상 내부 검토 원문');
+  await trainerPage.getByRole('button', {name:'문서 연결',exact:true}).click();
+  await trainerPage.getByText('문서를 연결했습니다.', {exact:false}).waitFor();
+  await trainerPage.getByLabel('실제 수업일').fill('2026-11-07');
+  await trainerPage.getByLabel('회원용 수업 요약').fill('가상 회원용 피드백');
+  await trainerPage.getByLabel('집에서 할 운동 (선택)').fill('가상 운동 안내 2세트');
+  await trainerPage.getByRole('button', {name:'회원 화면 미리보기'}).click();
+  await trainerPage.getByText('김민서 회원에게 보이는 내용').waitFor();
+  await trainerPage.getByRole('button', {name:'이 회원에게 공유'}).click();
+  await trainerPage.getByText('김민서 회원에게 공유했습니다.').waitFor();
   await trainerPage.getByRole('button', { name: '초대 링크 만들기' }).click();
   const inviteInput = trainerPage.getByLabel('회원 등록 링크');
   await inviteInput.waitFor();
@@ -185,6 +196,9 @@ try {
     $test$;
     do $test$
     begin
+      if exists (select id from public.member_doc_feedback) then
+        raise exception 'A member can read another member’s Docs feedback';
+      end if;
       if exists (select 1 from public.member_source_records) then
         raise exception 'A member can read private source records';
       end if;
@@ -222,6 +236,11 @@ try {
       .getByRole('button', { name: '별도 동의' }).click();
   }
   await phonePage.getByRole('heading', { name: '김민서님, 오늘의 운동' }).waitFor();
+  await phonePage.getByText('가상 회원용 피드백', {exact:true}).waitFor();
+  await phonePage.getByRole('button', {name:'피드백',exact:true}).click();
+  await phonePage.getByText('가상 운동 안내 2세트', {exact:true}).waitFor();
+  assert.equal(await phonePage.getByText('가상 내부 검토 원문',{exact:true}).count(),0);
+  await phonePage.getByRole('button', {name:'홈',exact:true}).click();
   execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1'], {
     input: `
       insert into public.appointments(client_id,start_at,end_at,status)
@@ -254,6 +273,12 @@ try {
   await trainerPhoneEditor.getByLabel('새 휴대전화 번호').fill('010-0000-0020');
   await trainerPhoneEditor.getByRole('button', { name: '전화번호 저장' }).click();
   await phoneRow.getByText('+821000000020', { exact: false }).waitFor();
+  await trainerPage.getByText('현재 공유 중인 피드백 (1)',{exact:true}).click();
+  trainerPage.once('dialog', dialog => dialog.accept());
+  await trainerPage.getByRole('button',{name:'공유 숨기기'}).click();
+  await trainerPage.getByText('회원 화면에서 숨겼습니다.').waitFor();
+  await phonePage.getByRole('button',{name:'피드백',exact:true}).click();
+  await phonePage.getByText('아직 공유받은 문서 피드백이 없습니다.').waitFor();
   await logout(trainerPage);
   await trainerContext.close();
 

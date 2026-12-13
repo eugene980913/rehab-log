@@ -45,3 +45,12 @@
   .calendar-toolbar { gap: 4px; }
   .calendar-toolbar button { padding-inline: 8px; }
 }
+
+.doc-workflow form{display:grid;gap:.7rem}
+.doc-workflow form button{justify-self:start}
+.doc-workflow textarea,.doc-workflow input,.doc-workflow select{max-width:100%}
+.doc-feedback{border-left:3px solid #498974;padding:.65rem .85rem;margin:.65rem 0;overflow-wrap:anywhere}
+.doc-feedback h3{margin:.4rem 0;font-size:1rem}
+.doc-feedback p{margin:.25rem 0 .75rem}
+.doc-feedback time{font-size:.9rem;color:#4c625b}
+.doc-preview{border:1px solid #b8cec5;border-radius:12px;padding:.75rem;margin-top:.75rem}
