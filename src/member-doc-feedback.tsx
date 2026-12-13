@@ -8,6 +8,7 @@ type Feedback = {
   session_date: string;
   summary: string;
   home_exercises: string;
+  next_focus: string;
 };
 
 function docKey(value: string) {
@@ -22,7 +23,7 @@ function docKey(value: string) {
 
 async function readFeedback(db: SupabaseClient, clientId: string, limit = 50) {
   const { data, error } = await db.from('member_doc_feedback')
-    .select('id,session_date,summary,home_exercises')
+    .select('id,session_date,summary,home_exercises,next_focus')
     .eq('client_id',clientId).order('session_date',{ascending:false}).order('published_at',{ascending:false}).limit(limit);
   if (error) throw error;
   return data as Feedback[];
@@ -39,6 +40,7 @@ function DocFeedbackCard({ entry }: { entry: Feedback }) {
     <time dateTime={entry.session_date}>{entry.session_date}</time>
     <h3>수업 요약</h3>
     <p className="preserve">{entry.summary}</p>
+    {entry.next_focus&&<><h3>다음 수업에서 개선할 점</h3><p className="preserve">{entry.next_focus}</p></>}
     {entry.home_exercises&&<><h3>집에서 할 운동</h3><p className="preserve">{entry.home_exercises}</p></>}
   </article>;
 }
@@ -76,6 +78,7 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
   const [selected,setSelected] = useState('');
   const [date,setDate] = useState('');
   const [summary,setSummary] = useState('');
+  const [focus,setFocus] = useState('');
   const [exercises,setExercises] = useState('');
   const [entries,setEntries] = useState<Feedback[]>([]);
   const [preview,setPreview] = useState<Feedback|null>(null);
@@ -123,13 +126,14 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
     setBusy(true);
     try {
       const { error } = await db.rpc('publish_member_doc_feedback',{
-        c:clientId,i:selected,d:preview.session_date,s:preview.summary,e:preview.home_exercises,
+        c:clientId,i:selected,d:preview.session_date,s:preview.summary,e:preview.home_exercises,future:preview.next_focus,
       });
       if (error) throw error;
       setStatus(memberName+' 회원에게 공유했습니다.');
       setPreview(null);
       setSummary('');
       setExercises('');
+      setFocus('');
       setEntries(await readFeedback(db,clientId));
     } catch {
       setStatus('공유 결과를 확인하지 못했습니다. 화면을 새로고침해 확인해 주세요.');
@@ -169,7 +173,7 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
       event.preventDefault();
       if (!selected || !summary.trim()) { setStatus('문서와 회원용 수업 요약을 확인해 주세요.'); return; }
       setStatus('');
-      setPreview({ id:'preview',session_date:date,summary:summary.trim(),home_exercises:exercises.trim() });
+      setPreview({ id:'preview',session_date:date,summary:summary.trim(),home_exercises:exercises.trim(),next_focus:focus.trim() });
     }} onChange={()=>setPreview(null)}>
       {docs.length>1&&<label className="field">연결할 원본 문서
         <select required value={selected} onChange={event=>setSelected(event.target.value)}>
@@ -183,6 +187,8 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
         value={date} onChange={event=>setDate(event.target.value)} /></label>
       <label className="field">회원용 수업 요약<textarea required rows={3} maxLength={1500}
         value={summary} onChange={event=>setSummary(event.target.value)} /></label>
+      <label className="field">다음 수업에서 개선할 점 (선택)<textarea rows={3} maxLength={1500}
+        value={focus} onChange={event=>setFocus(event.target.value)} /></label>
       <label className="field">집에서 할 운동 (선택)<textarea rows={3} maxLength={2000}
         value={exercises} onChange={event=>setExercises(event.target.value)} /></label>
       <button type="submit" disabled={busy}>회원 화면 미리보기</button>

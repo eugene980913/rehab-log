@@ -54,3 +54,13 @@
 .doc-feedback p{margin:.25rem 0 .75rem}
 .doc-feedback time{font-size:.9rem;color:#4c625b}
 .doc-preview{border:1px solid #b8cec5;border-radius:12px;padding:.75rem;margin-top:.75rem}
+
+.record-views{display:flex;gap:.45rem;flex-wrap:wrap;margin:.4rem 0 1rem}
+.member-records,.records-import{min-width:0}
+.member-records>details{border-top:1px solid #d8e5df;padding:.65rem 0}
+.member-records .card{margin:0;background:#f6faf8}
+.session-exercises{list-style:none;padding:0;display:grid;gap:.5rem}
+.session-exercises li{background:#f3f8f5;border-radius:8px;padding:.6rem .75rem;overflow-wrap:anywhere}
+.session-exercises p{margin:.25rem 0}
+.private-note-form{display:grid;gap:.6rem;margin:.65rem 0}
+.private-note-form button{justify-self:start}

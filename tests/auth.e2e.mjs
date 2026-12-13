@@ -119,6 +119,21 @@ try {
   await trainerPage.getByRole('button', { name: '회원', exact: true }).click();
   await trainerPage.getByRole('heading', { name: '등록 회원' }).locator('..')
     .getByText('테스트 회원', { exact: true }).waitFor();
+  await trainerPage.getByText('기존 기록 한 번에 가져오기',{exact:true}).click();
+  const bundle = {version:1,members:[{name:'가상 묶음 회원',sources:[{sourceType:'google_sheet',
+    sourceKey:'fictional-bundle:123',records:[{locator:'행 2',sourceDate:'2026-11-07',
+      raw:['2026-11-07','가상 묶음 운동',null,null,null,null,null,null]}]}]}]};
+  for(const expected of ['1건을 회원별로 연결했습니다.','이미 연결된 자료입니다.']){
+    await trainerPage.getByLabel('기록 가져오기 파일').setInputFiles({
+      name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle)),
+    });
+    await trainerPage.getByRole('button',{name:'트레이너 기록으로 연결'}).click();
+    await trainerPage.getByText(expected,{exact:true}).waitFor();
+  }
+  const bulkRow=trainerPage.locator('.line').filter({hasText:'가상 묶음 회원'});
+  assert.equal(await bulkRow.count(),1);
+  await bulkRow.getByRole('button',{name:'상세',exact:true}).click();
+  await trainerPage.getByText('가상 묶음 운동',{exact:true}).waitFor();
   const phoneFixture = '+821000000018';
   const fixturePassword = 'A fictional account test 18';
   await trainerPage.getByLabel('이름', { exact: true }).fill('김민서');
@@ -129,6 +144,11 @@ try {
   await trainerPage.getByLabel('새 휴대전화 번호').fill('010-0000-0018');
   await trainerPage.getByRole('button', { name: '전화번호 저장' }).click();
   await phoneRow.getByText(phoneFixture, { exact: false }).waitFor();
+  await trainerPage.getByRole('button',{name:'트레이너 전용',exact:true}).click();
+  await trainerPage.getByLabel('기록일',{exact:true}).fill('2026-11-07');
+  await trainerPage.getByLabel('상태와 관찰',{exact:true}).fill('가상 비공개 상태 기록');
+  await trainerPage.getByRole('button',{name:'트레이너 메모 저장',exact:true}).click();
+  await trainerPage.getByText('트레이너 메모를 저장했습니다.',{exact:true}).waitFor();
   await trainerPage.getByText('Docs · Sheets 원본 가져오기', { exact: true }).click();
   const original = JSON.stringify({
     sourceType: 'google_sheet',
@@ -154,6 +174,7 @@ try {
   await trainerPage.getByText('행 2 · 2026-12-12 · 수업일 확인', { exact: true }).click();
   await trainerPage.getByText('확정 수업일 2026-12-12 · 원본 날짜 2026-12-13', { exact: true }).waitFor();
   await trainerPage.getByText('행 2 · 2026-12-13 · 날짜 불일치', { exact: true }).waitFor();
+  await trainerPage.getByRole('button',{name:'회원에게 전달',exact:true}).click();
   await trainerPage.getByLabel('Google Docs 링크').fill('https://docs.google.com/document/d/fictional-docs-source/edit');
   await trainerPage.getByLabel('Google Docs 본문').fill('가상 내부 검토 원문');
   await trainerPage.getByRole('button', {name:'문서 연결',exact:true}).click();
@@ -161,6 +182,7 @@ try {
   await trainerPage.getByLabel('실제 수업일').fill('2026-11-07');
   await trainerPage.getByLabel('회원용 수업 요약').fill('가상 회원용 피드백');
   await trainerPage.getByLabel('집에서 할 운동 (선택)').fill('가상 운동 안내 2세트');
+  await trainerPage.getByLabel('다음 수업에서 개선할 점 (선택)').fill('가상 다음 목표');
   await trainerPage.getByRole('button', {name:'회원 화면 미리보기'}).click();
   await trainerPage.getByText('김민서 회원에게 보이는 내용').waitFor();
   await trainerPage.getByRole('button', {name:'이 회원에게 공유'}).click();
@@ -198,6 +220,9 @@ try {
     begin
       if exists (select id from public.member_doc_feedback) then
         raise exception 'A member can read another member’s Docs feedback';
+      end if;
+      if exists (select 1 from public.member_private_notes) then
+        raise exception 'A member can read private notes';
       end if;
       if exists (select 1 from public.member_source_records) then
         raise exception 'A member can read private source records';
@@ -240,6 +265,8 @@ try {
   await phonePage.getByRole('button', {name:'피드백',exact:true}).click();
   await phonePage.getByText('가상 운동 안내 2세트', {exact:true}).waitFor();
   assert.equal(await phonePage.getByText('가상 내부 검토 원문',{exact:true}).count(),0);
+  await phonePage.getByText('가상 다음 목표',{exact:true}).waitFor();
+  assert.equal(await phonePage.getByText('가상 비공개 상태 기록',{exact:true}).count(),0);
   await phonePage.getByRole('button', {name:'홈',exact:true}).click();
   execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1'], {
     input: `
