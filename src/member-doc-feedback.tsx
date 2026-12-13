@@ -3,6 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { kstDate } from './domain';
 
 type DocLink = { id: string; doc_key: string };
+type DraftExcerpt = {
+  id:string; import_id:string; locator:string; source_date:string|null; verified_date:string|null;
+  raw:{type:'member_draft';section:'summary'|'home_exercises';text:string};
+};
 type Feedback = {
   id: string;
   session_date: string;
@@ -33,6 +37,20 @@ async function readDocs(db: SupabaseClient, clientId: string) {
   const { data, error } = await db.rpc('list_member_docs',{c:clientId});
   if (error) throw error;
   return data as DocLink[];
+}
+
+async function listDraftExcerpts(db:SupabaseClient,clientId:string) {
+  const {data,error}=await db.from('member_source_records')
+    .select('id,import_id,locator,source_date,verified_date,raw').eq('client_id',clientId)
+    .like('locator','회원 전달용 문단 %').order('imported_at',{ascending:false}).order('id',{ascending:false}).limit(200);
+  if(error)throw error;
+  const seen=new Set<string>();
+  return (data as DraftExcerpt[]).filter(row=>{
+    const key=JSON.stringify([row.import_id,row.locator]);
+    if(seen.has(key)||row.raw?.type!=='member_draft'||typeof row.raw.text!=='string')return false;
+    seen.add(key);
+    return ['summary','home_exercises'].includes(row.raw.section);
+  }).sort((a,b)=>(b.verified_date??b.source_date??'').localeCompare(a.verified_date??a.source_date??''));
 }
 
 function DocFeedbackCard({ entry }: { entry: Feedback }) {
@@ -75,6 +93,7 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
   const [url,setUrl] = useState('');
   const [raw,setRaw] = useState('');
   const [docs,setDocs] = useState<DocLink[]>([]);
+  const [excerpts,setExcerpts] = useState<DraftExcerpt[]>([]);
   const [selected,setSelected] = useState('');
   const [date,setDate] = useState('');
   const [summary,setSummary] = useState('');
@@ -87,9 +106,10 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
   const [ready,setReady] = useState(false);
   useEffect(() => {
     let active = true;
-    Promise.all([readDocs(db,clientId),readFeedback(db,clientId)]).then(([links,posts])=>{
+    Promise.all([readDocs(db,clientId),readFeedback(db,clientId),listDraftExcerpts(db,clientId)]).then(([links,posts,drafts])=>{
       if (!active) return;
       setDocs(links);
+      setExcerpts(drafts);
       if (links.length===1) setSelected(links[0].id);
       setEntries(posts);
       setReady(true);
@@ -153,6 +173,19 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
     } finally { setBusy(false); }
   }
 
+  function useExcerpt(excerpt:DraftExcerpt) {
+    const dateFromDoc=excerpt.verified_date??excerpt.source_date??'';
+    if((summary.trim()||exercises.trim()) && (date!==dateFromDoc || selected!==excerpt.import_id) &&
+       !confirm('다른 수업의 초안입니다. 작성 중인 요약과 운동 안내를 비우고 이 초안을 불러올까요?'))return;
+    if(date!==dateFromDoc || selected!==excerpt.import_id){setSummary('');setExercises('');setFocus('');}
+    setSelected(excerpt.import_id);
+    setDate(dateFromDoc);
+    if(excerpt.raw.section==='summary')setSummary(excerpt.raw.text);
+    else setExercises(excerpt.raw.text);
+    setPreview(null);
+    setStatus('원본에서 회원용 문구를 불러왔습니다. 공유하기 전에 확인해 주세요.');
+  }
+
   const currentDoc = docs.find(item=>item.id===selected);
   return <section className="card doc-workflow">
     <h2>Google Docs 피드백</h2>
@@ -169,6 +202,14 @@ export function TrainerDocFeedback({ db, clientId, memberName }: {
         <button type="submit" disabled={busy||!ready}>문서 연결</button>
       </form>
     </details>
+    {excerpts.length>0&&<details>
+      <summary>기존 Docs에서 정리한 회원용 초안 ({excerpts.length})</summary>
+      {excerpts.map(excerpt=><details key={excerpt.id}>
+        <summary>{excerpt.verified_date??excerpt.source_date??'수업일 미기재'} · {excerpt.raw.section==='summary'?'수업 요약':'운동 안내'}</summary>
+        <p className="preserve">{excerpt.raw.text}</p>
+        <button className="secondary" onClick={()=>useExcerpt(excerpt)}>편집란에 넣기</button>
+      </details>)}
+    </details>}
     {docs.length>0&&<form onSubmit={event=>{
       event.preventDefault();
       if (!selected || !summary.trim()) { setStatus('문서와 회원용 수업 요약을 확인해 주세요.'); return; }

@@ -105,7 +105,7 @@ begin
     where m.id=i and m.client_id=c and m.source_type='google_doc' for update;
   if not found then raise exception 'source unavailable' using errcode='42501'; end if;
   select r.id into source_id from public.member_source_records r
-    where r.import_id=i and r.client_id=c order by r.imported_at desc,r.id desc limit 1;
+    where r.import_id=i and r.client_id=c order by (r.locator='원본 전체') desc,r.imported_at desc,r.id desc limit 1;
   if not found then raise exception 'source unavailable' using errcode='42501'; end if;
 
   select f.* into previous from public.member_doc_feedback f

@@ -122,8 +122,10 @@ try {
   await trainerPage.getByText('기존 기록 한 번에 가져오기',{exact:true}).click();
   const bundle = {version:1,members:[{name:'가상 묶음 회원',sources:[{sourceType:'google_sheet',
     sourceKey:'fictional-bundle:123',records:[{locator:'행 2',sourceDate:'2026-11-07',
-      raw:['2026-11-07','가상 묶음 운동',null,null,null,null,null,null]}]}]}]};
-  for(const expected of ['1건을 회원별로 연결했습니다.','이미 연결된 자료입니다.']){
+      raw:['2026-11-07','가상 묶음 운동',null,null,null,null,null,null]}]}, {sourceType:'google_doc',
+      sourceKey:'fictional-bundle-doc',records:[{locator:'원본 전체',raw:'가상 원문'},
+      {locator:'회원 전달용 문단 1',sourceDate:'2026-11-07',raw:{type:'member_draft',section:'summary',text:'가상 묶음 초안'}}]}]}]};
+  for(const expected of ['3건을 회원별로 연결했습니다.','이미 연결된 자료입니다.']){
     await trainerPage.getByLabel('기록 가져오기 파일').setInputFiles({
       name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle)),
     });
@@ -134,6 +136,11 @@ try {
   assert.equal(await bulkRow.count(),1);
   await bulkRow.getByRole('button',{name:'상세',exact:true}).click();
   await trainerPage.getByText('가상 묶음 운동',{exact:true}).waitFor();
+  await trainerPage.getByRole('button',{name:'회원에게 전달',exact:true}).click();
+  await trainerPage.getByText('기존 Docs에서 정리한 회원용 초안 (1)',{exact:true}).click();
+  await trainerPage.getByText('2026-11-07 · 수업 요약',{exact:true}).click();
+  await trainerPage.getByRole('button',{name:'편집란에 넣기',exact:true}).click();
+  assert.equal(await trainerPage.getByLabel('회원용 수업 요약').inputValue(),'가상 묶음 초안');
   const phoneFixture = '+821000000018';
   const fixturePassword = 'A fictional account test 18';
   await trainerPage.getByLabel('이름', { exact: true }).fill('김민서');
