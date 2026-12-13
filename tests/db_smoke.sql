@@ -28,24 +28,31 @@ do $$declare p uuid;a uuid;s uuid;c uuid:='30000000-0000-0000-0000-000000000001'
  perform public.add_payment(c,p,current_date,'card',80000,'test',r);
  s:=public.save_session(a,jsonb_build_object('schema_version',1,'session_date',((select start_at from public.appointments where id=a) at time zone 'Asia/Seoul')::date::text,'observations',jsonb_build_array('private'),'exercises','[]'::jsonb,'symptoms','[]'::jsonb,'hypotheses','[]'::jsonb,'feedback',jsonb_build_array('public feedback'),'next_plan','[]'::jsonb));
  perform public.publish_feedback(s);
+ perform public.stage_member_source(c,'google_sheet','care-fixture-source:1',jsonb_build_array(
+   jsonb_build_object('locator','row 2','sourceDate','2026-11-07','raw',
+   jsonb_build_object('type','care_draft','kind','exercise','name','Authorized exercise','priority','필수 후보','private','must not leak'))));
+ perform public.review_member_care_item((select id from public.member_source_records where locator='row 2'),true);
  perform public.publish_program(c,'[{"name":"Squat","sets":3,"reps":10,"weight_kg":null,"target_rpe":null}]'::jsonb);
  perform public.cancel_appointment(a,false);perform public.cancel_appointment(a,false);
  if (select sum(delta) from public.session_ledger where package_id=p)<>1 then raise exception 'reverse failed';end if;
 end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
 do $$declare c uuid:='30000000-0000-0000-0000-000000000001';p uuid;r uuid:='50000000-0000-0000-0000-000000000001';w uuid;begin
- if (select count(*) from public.appointments)<>0 then raise exception 'consent gate failed';end if;
+ if (select count(*) from public.appointments)<>0 or exists(select 1 from public.member_care_items) then raise exception 'consent gate failed';end if;
  perform public.accept_consent(c,'privacy');perform public.accept_consent(c,'health');
  if (select count(*) from public.appointments)<>2 then raise exception 'member own data missing';end if;
  if exists(select 1 from public.payments) or exists(select 1 from public.settlement_entries) or exists(select 1 from public.sessions) or exists(select 1 from public.clients) then raise exception 'private data leak';end if;
  if (select count(*) from public.shared_feedback)<>1 then raise exception 'feedback missing';end if;
+ if (select count(*) from public.member_care_items)<>1 or exists(select 1 from public.member_care_items where details ? 'private') then raise exception 'care disclosure mismatch';end if;
+ perform public.log_member_care_workout('50000000-0000-0000-0000-000000000002',(select source_record_id from public.member_care_items limit 1),'completed','test',null,null);
+ if (select count(*) from public.member_care_workouts where rpe is null)<>1 then raise exception 'care workout missing';end if;
  begin perform public.grant_package(c,8,r);raise exception 'member unauthorized RPC succeeded';exception when others then if sqlerrm<>'forbidden' then raise;end if;end;
  select id into p from public.program_versions limit 1;
  w:=public.save_workout(c,p,r,'[{"index":0,"status":"completed","sets":3,"reps":10,"weight_kg":null,"rpe":null,"same_as_prescribed":true}]',null,'','',null,null);
  if w<>public.save_workout(c,p,r,'[{"index":0,"status":"completed","sets":3,"reps":10,"weight_kg":null,"rpe":null,"same_as_prescribed":true}]',null,'','',null,null) then raise exception 'duplicate workout';end if;
 end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000004',true);
-do $$begin perform public.accept_consent('30000000-0000-0000-0000-000000000002','privacy');perform public.accept_consent('30000000-0000-0000-0000-000000000002','health');if exists(select 1 from public.appointments) or exists(select 1 from public.shared_feedback) or exists(select 1 from public.workouts) or exists(select 1 from public.program_versions) then raise exception 'cross-member leak';end if;end$$;
+do $$begin perform public.accept_consent('30000000-0000-0000-0000-000000000002','privacy');perform public.accept_consent('30000000-0000-0000-0000-000000000002','health');if exists(select 1 from public.appointments) or exists(select 1 from public.shared_feedback) or exists(select 1 from public.workouts) or exists(select 1 from public.program_versions) or exists(select 1 from public.member_care_items) or exists(select 1 from public.member_care_workouts) then raise exception 'cross-member leak';end if;end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
 do $$begin if exists(select 1 from public.payments) or exists(select 1 from public.settlement_entries) or exists(select 1 from public.sessions) or exists(select 1 from public.appointments) then raise exception 'cross-trainer leak';end if;end$$;
 reset role;

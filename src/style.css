@@ -64,3 +64,5 @@
 .session-exercises p{margin:.25rem 0}
 .private-note-form{display:grid;gap:.6rem;margin:.65rem 0}
 .private-note-form button{justify-self:start}
+
+.care-values{display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr);gap:.3rem .8rem;margin:.7rem 0}.care-values dt{font-weight:600}.care-values dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
