@@ -20,9 +20,11 @@ select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001'
 do $$declare p uuid;a uuid;s uuid;c uuid:='30000000-0000-0000-0000-000000000001';r uuid:='40000000-0000-0000-0000-000000000001';begin
  if (select count(*) from public.clients)<>1 then raise exception 'trainer isolation failed';end if;
  p:=public.grant_package(c,1,r); if p<>public.grant_package(c,1,r) then raise exception 'duplicate purchase';end if;
- perform public.add_appointments(c,p,array[now()-interval '2 hours',now()-interval '4 hours'],60);
+ perform public.add_appointments(c,p,array[now()-interval '2 hours'],60);
+ perform public.add_appointments(c,null,array[now()-interval '4 hours'],60);
  select id into a from public.appointments order by start_at limit 1;
- if public.complete_appointment(a)<>'completed' or public.complete_appointment(a)<>'completed' then raise exception 'complete failed';end if;
+ if public.complete_appointment(a)<>'package_missing' then raise exception 'missing package';end if;
+ if public.link_and_complete(a,p)<>'completed' or public.link_and_complete(a,p)<>'completed' then raise exception 'complete failed';end if;
  if (select sum(delta) from public.session_ledger where package_id=p)<>0 then raise exception 'duplicate debit';end if;
  if public.complete_appointment((select id from public.appointments where id<>a limit 1))<>'insufficient' then raise exception 'negative balance';end if;
  perform public.add_settlement(a,'card',80000,13000,3.3);

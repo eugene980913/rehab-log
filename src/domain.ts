@@ -38,3 +38,14 @@ export function consentState(clientId: string, rows: Obj[], version = 'v1') {
   const health = accepted('health');
   return { privacy, health, complete: privacy && health };
 }
+
+// Archive the original cells. Only format the short display fields.
+export function recordText(value:unknown):string {
+  if(typeof value!=='string' && typeof value!=='number')return '';
+  return String(value).split(/,\s+|[;\n] */).map(part=>part.trim()
+    .replace(/\(수기\)/g,'')
+    .trim())
+    .filter(part=>part && !/^(?:반복(?: 실시)?|수기(?: 사진| 이미지)?|[-–—])$/.test(part)
+      && !/미(?:확인|측정|기록|기재)|수기.*참조|^수기 (?:중량|운동명|사진|이미지)/.test(part))
+    .join(', ');
+}
