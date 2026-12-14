@@ -30,3 +30,11 @@ export function monthGrid(month: string): string[] {
   return Array.from({length: 42}, (_, i) =>
     new Date(base + i * 86_400_000).toISOString().slice(0, 10));
 }
+
+export function consentState(clientId: string, rows: Obj[]) {
+  const accepted = (kind: string) => rows.some(row =>
+    row.client_id === clientId && row.version === 'v1' && row.kind === kind);
+  const privacy = accepted('privacy');
+  const health = accepted('health');
+  return { privacy, health, complete: privacy && health };
+}

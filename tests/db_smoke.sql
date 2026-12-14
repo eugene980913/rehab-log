@@ -39,7 +39,17 @@ end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
 do $$declare c uuid:='30000000-0000-0000-0000-000000000001';p uuid;r uuid:='50000000-0000-0000-0000-000000000001';w uuid;begin
  if (select count(*) from public.appointments)<>0 or exists(select 1 from public.member_care_items) then raise exception 'consent gate failed';end if;
- perform public.accept_consent(c,'privacy');perform public.accept_consent(c,'health');
+ perform public.accept_consent(c,'privacy');
+ perform public.accept_consent(c,'privacy');
+ if (select count(*) from public.consents where client_id=c)<>1 or public.can_read_client(c)
+    or exists(select 1 from public.program_versions) or exists(select 1 from public.appointments)
+    or exists(select 1 from public.shared_feedback) or exists(select 1 from public.member_care_items)
+ then raise exception 'partial consent gate failed'; end if;
+ begin
+   perform public.accept_consent('30000000-0000-0000-0000-000000000002','health');
+   raise exception 'foreign consent accepted';
+ exception when others then if sqlerrm<>'forbidden' then raise; end if; end;
+ perform public.accept_consent(c,'health');
  if (select count(*) from public.appointments)<>2 then raise exception 'member own data missing';end if;
  if exists(select 1 from public.payments) or exists(select 1 from public.settlement_entries) or exists(select 1 from public.sessions) or exists(select 1 from public.clients) then raise exception 'private data leak';end if;
  if (select count(*) from public.shared_feedback)<>1 then raise exception 'feedback missing';end if;

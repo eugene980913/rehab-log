@@ -213,11 +213,26 @@ try {
 
   const memberContext = await browser.newContext(options);
   const memberPage = await memberContext.newPage();
+  const prematureReads = [];
+  function checkRead(request) {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/rest/v1/') && !['memberships','rpc/my_client','consents','rpc/accept_consent'].includes(path.slice('/rest/v1/'.length))) {
+      prematureReads.push(path);
+    }
+  }
+  memberPage.on('request', checkRead);
   await login(memberPage, member, false);
   await memberPage.getByRole('heading', { name: '개인정보 동의', exact: true }).waitFor();
   const privacy = memberPage.getByRole('heading', { name: '개인정보 수집 및 이용' });
   const health = memberPage.getByRole('heading', { name: '건강정보 처리' });
   await privacy.locator('..').getByRole('button', { name: '별도 동의' }).click();
+  const accepted = privacy.locator('..').getByText('동의 완료', {exact:true});
+  await accepted.waitFor();
+  await memberPage.reload();
+  await accepted.waitFor();
+  assert.equal(await memberPage.getByRole('button', {name:'별도 동의'}).count(), 1);
+  assert.deepEqual(prematureReads, []);
+  memberPage.off('request', checkRead);
   await health.locator('..').getByRole('button', { name: '별도 동의' }).click();
   await memberPage.getByRole('heading', { name: '테스트 회원님, 오늘의 운동' }).waitFor();
   assert.equal(await memberPage.getByRole('button', { name: '정산', exact: true }).count(), 0);

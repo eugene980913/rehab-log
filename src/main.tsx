@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient,type Session} from '@supabase/supabase-js';
-import {balance,settlement,recurring,kstDate,parseImport,numberOrNull,csv} from './domain';
+import {consentState,balance,settlement,recurring,kstDate,parseImport,numberOrNull,csv} from './domain';
 import { ClassCalendar } from './class-calendar';
 import { MemberAuth, useMemberLogin } from './member-auth';
 import { koreanMobile } from './domain';
@@ -140,7 +140,56 @@ const trainerTabs=[['home','대시보드'],['clients','회원'],['calendar','일
 const memberTabs=[['home','홈'],['workout','운동'],['progress','변화'],['schedule','일정'],['feedback','피드백'],['settings','설정']];
 const tableNames=['clients','appointments','session_packages','session_ledger','sessions','shared_feedback','program_versions','workouts','symptom_logs','payments','settlement_entries','consents'];
 function Workspace({session}:{session:Session}){const [role,R]=useState(''),[workspace,W]=useState(''),[member,MC]=useState<Row|null>(null),[tab,T]=useState('home'),[data,D]=useState<Record<string,Row[]>>({}),[cid,CI]=useState(''),[aid,AI]=useState(''),[busy,B]=useState(false),[msg,M]=useState(''),[ready,Ready]=useState(false);const inflight=useRef(false);const [pending,Pending]=useState(false);const packageRequest=useRef(crypto.randomUUID());const [refreshCount,refreshFeedback]=useState(0);
-const load=useCallback(async()=>{const {data:m,error}=await db!.from('memberships').select('workspace_id,role').eq('user_id',session.user.id).eq('active',true);if(error)throw Error('권한 조회 실패');const trainer=(m??[]).find(x=>x.role==='trainer');const mine=trainer?[]:await rpc('my_client');const c=mine?.[0]??null;const r=trainer?'trainer':c?'member':'blocked';R(r);W(trainer?.workspace_id??'');MC(c?{...c,phone:await rpc('my_member_phone',{c:c.id})}:null);if(r==='blocked'){D({});Ready(true);return}const names=r==='trainer'?tableNames:tableNames.filter(t=>!['clients','sessions','payments','settlement_entries'].includes(t));if(r==='trainer'){const result=await rpc('reconcile_appointments') as Row[];Pending(result.some(x=>x.result!=='completed'));}const entries=await Promise.all(names.map(async n=>[n,await rows(n)] as const));const d=Object.fromEntries(entries);D(d);refreshFeedback(value=>value+1);CI(old=>r==='member'?c.id:(d.clients??[]).some(x=>x.id===old)?old:d.clients?.[0]?.id??'');Ready(true)},[session.user.id]);
+const load=useCallback(async()=>{
+  try {
+    const {data:memberships,error}=await db!.from('memberships').select('workspace_id,role')
+      .eq('user_id',session.user.id).eq('active',true);
+    if(error)throw Error('권한 조회 실패');
+    const trainer=memberships?.find(row=>row.role==='trainer');
+    const client=trainer ? null : (await rpc('my_client'))?.[0];
+    const role=trainer?'trainer':client?'member':'blocked';
+    R(role);
+    W(trainer?.workspace_id??'');
+    if(!trainer&&!client){
+      D({});
+      MC(null);
+      Ready(true);
+      return;
+    }
+
+    const result:Record<string,Row[]>={};
+    let names=tableNames;
+    if(!trainer){
+      const {data,error}=await db!.from('consents').select('client_id,version,kind')
+        .eq('client_id',client.id).eq('version','v1');
+      if(error)throw Error('동의 내역을 확인하지 못했습니다.');
+      result.consents=data??[];
+      if(!consentState(client.id,result.consents).complete){
+        MC(client);
+        D(result);
+        Ready(true);
+        return;
+      }
+      names=tableNames.filter(name=>!['consents','clients','sessions','payments','settlement_entries'].includes(name));
+      MC({...client,phone:await rpc('my_member_phone',{c:client.id})});
+    }else{
+      MC(null);
+      const reconciled=await rpc('reconcile_appointments') as Row[];
+      Pending(reconciled.some(row=>row.result!=='completed'));
+    }
+    const entries=await Promise.all(names.map(async name=>[name,await rows(name)] as const));
+    Object.assign(result,Object.fromEntries(entries));
+    D(result);
+    refreshFeedback(value=>value+1);
+    CI(old=>client?.id??(result.clients?.some(row=>row.id===old)?old:result.clients?.[0]?.id??''));
+    Ready(true);
+  }catch(error){
+    Ready(false);
+    D({});
+    MC(null);
+    throw error;
+  }
+},[session.user.id]);
 useEffect(()=>{let active=true;load().catch(()=>{if(active)M('데이터 조회에 실패했습니다. 연결 및 권한을 확인한 뒤 새로고침하세요.')});return()=>{active=false}},[load]);
 // No Realtime, no storage of health data. Manual refresh or refetch after writes; refetch on focus only when no edit is in progress.
 async function action(fn:()=>Promise<any>,success='저장했습니다.'){if(inflight.current)return;inflight.current=true;B(true);M('');try{await fn();M(success);try{await load()}catch{M('저장은 처리되었으나 최신 조회에 실패했습니다. 새로고침하세요.')}}catch(e){M(e instanceof Error?e.message:'처리 실패. 다시 시도하세요.')}finally{inflight.current=false;B(false)}}
@@ -161,11 +210,29 @@ async function logout(){
     B(false);
   }
 }
-const list=(n:string)=>(data[n]??[]).filter(x=>n==='session_ledger'||!('client_id' in x)||x.client_id===cid);const clients=data.clients??[];const client=role==='member'?member:clients.find(c=>c.id===cid);const appts=list('appointments').sort((a,b)=>a.start_at.localeCompare(b.start_at));const pkgs=list('session_packages');const ids=new Set(pkgs.map(p=>p.id));const rem=balance((data.session_ledger??[]).filter(l=>ids.has(l.package_id)) as {delta:number}[]);const total=pkgs.reduce((s,p)=>s+p.granted_count,0);const programs=list('program_versions').sort((a,b)=>b.version-a.version);const prog=programs[0];const next=appts.find(x=>x.status==='scheduled'&&new Date(x.start_at)>new Date());const latestSessions=new Map<string,Row>();for(const s of (role==='trainer'?list('sessions'):list('shared_feedback'))){const old=latestSessions.get(s.appointment_id);if(!old||old.revision<s.revision)latestSessions.set(s.appointment_id,s)}const currentSessionIds=new Set([...latestSessions.values()].map(s=>role==='trainer'?s.id:s.session_id));const currentSymptoms=list('symptom_logs').filter(s=>!s.session_id||currentSessionIds.has(s.session_id));const consented=role==='trainer'||['privacy','health'].every(k=>(data.consents??[]).some(x=>x.client_id===member?.id&&x.kind===k&&x.version==='v1'));
+const list=(n:string)=>(data[n]??[]).filter(x=>n==='session_ledger'||!('client_id' in x)||x.client_id===cid);const clients=data.clients??[];const client=role==='member'?member:clients.find(c=>c.id===cid);const appts=list('appointments').sort((a,b)=>a.start_at.localeCompare(b.start_at));const pkgs=list('session_packages');const ids=new Set(pkgs.map(p=>p.id));const rem=balance((data.session_ledger??[]).filter(l=>ids.has(l.package_id)) as {delta:number}[]);const total=pkgs.reduce((s,p)=>s+p.granted_count,0);const programs=list('program_versions').sort((a,b)=>b.version-a.version);const prog=programs[0];const next=appts.find(x=>x.status==='scheduled'&&new Date(x.start_at)>new Date());const latestSessions=new Map<string,Row>();for(const s of (role==='trainer'?list('sessions'):list('shared_feedback'))){const old=latestSessions.get(s.appointment_id);if(!old||old.revision<s.revision)latestSessions.set(s.appointment_id,s)}const currentSessionIds=new Set([...latestSessions.values()].map(s=>role==='trainer'?s.id:s.session_id));const currentSymptoms=list('symptom_logs').filter(s=>!s.session_id||currentSessionIds.has(s.session_id));const consent=consentState(member?.id,data.consents??[]);
 const nav=(n:string,a?:string)=>{if(a)AI(a);T(n);M('')};
 if(!ready)return <main className="login"><h1>연결 중</h1><p role="status">{msg||'계정 및 권한 확인 중'}</p><button onClick={()=>action(load,'조회 완료')}>다시 조회</button><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></main>;
 if(role==='blocked')return <main className="login"><h1>등록 연결 필요</h1><p>트레이너에게 계정 연결 상태를 확인해 주세요.</p><p role="status">{msg}</p><button disabled={busy} onClick={logout}>로그아웃</button></main>;
-if(!consented){const p=import.meta.env.VITE_PRIVACY_NOTICE,h=import.meta.env.VITE_HEALTH_NOTICE;return <main className="login"><h1>개인정보 동의</h1>{p&&h?<><Card title="개인정보 수집 및 이용"><p className="preserve">{p}</p><button disabled={busy} onClick={()=>action(()=>rpc('accept_consent',{c:member!.id,k:'privacy'}))}>별도 동의</button></Card><Card title="건강정보 처리"><p className="preserve">{h}</p><button disabled={busy} onClick={()=>action(()=>rpc('accept_consent',{c:member!.id,k:'health'}))}>별도 동의</button></Card></>:<p>운영자가 실제 동의 문구를 설정하기 전에는 서비스를 사용할 수 없습니다.</p>}<p role="status">{msg}</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></main>}
+if(role==='member'&&!consent.complete){
+  const privacy=import.meta.env.VITE_PRIVACY_NOTICE?.trim();
+  const health=import.meta.env.VITE_HEALTH_NOTICE?.trim();
+  function notice(kind:'privacy'|'health',title:string,body:string){
+    return <Card title={title}>
+      <p className="preserve">{body}</p>
+      {consent[kind]?<p>동의 완료</p>:
+        <button disabled={busy} onClick={()=>action(()=>rpc('accept_consent',{c:member!.id,k:kind}))}>별도 동의</button>}
+    </Card>;
+  }
+  return <main className="login">
+    <h1>개인정보 동의</h1>
+    {privacy&&health?<>{notice('privacy','개인정보 수집 및 이용',privacy)}
+      {notice('health','건강정보 처리',health)}</>:
+      <p>운영자가 실제 동의 문구를 설정하기 전에는 서비스를 사용할 수 없습니다.</p>}
+    <p role="status">{msg}</p>
+    <button className="secondary" disabled={busy} onClick={logout}>로그아웃</button>
+  </main>;
+}
 const tabs=role==='trainer'?trainerTabs:memberTabs;
 return <div className={'app '+role}><aside><div className="brand">REHAB LOG<small>{role==='trainer'?'TRAINER WORKSPACE':'MEMBER'}</small></div><nav>{tabs.map(([k,v])=><button key={k} className={tab===k?'active':''} onClick={()=>nav(k)}>{v}</button>)}</nav></aside><main><header><div><span className="eyebrow">{kstDate()}</span><h1>{tabs.find(x=>x[0]===tab)?.[1]}</h1></div><div className="header-actions"><button className="secondary" disabled={busy} onClick={()=>action(load,'최신 데이터 조회 완료')}>새로고침</button><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></div></header>{!navigator.onLine&&<p className="notice">오프라인입니다. 저장되지 않습니다.</p>}{msg&&<p className="notice" role="status">{msg}</p>}{role==='trainer'&&pending&&<p className="notice">완료 보류 일정이 있습니다. 수업권을 확인하세요.</p>}{role==='trainer'&&<><div className="context"><Field label="작업 회원"><select value={cid} onChange={e=>{CI(e.target.value);AI('')}}><option value="">선택</option>{clients.map(c=><option key={c.id} value={c.id}>{c.display_name}{c.active?'':' (비활성)'}</option>)}</select></Field></div>
 {tab==='home'&&<><div className="metrics"><Card title="오늘 수업"><strong>{(data.appointments??[]).filter(a=>kstDate(a.start_at)===kstDate()).length}건</strong></Card><Card title="등록 회원"><strong>{clients.filter(c=>c.active).length}명</strong></Card><Card title="선택 회원 잔여"><strong>{rem}회</strong></Card></div><Card title="오늘 일정"><AppointmentList appts={(data.appointments??[]).filter(a=>kstDate(a.start_at)===kstDate()).sort((a,b)=>a.start_at.localeCompare(b.start_at))} clients={clients} onOpen={a=>{CI(a.client_id);nav('session',a.id)}}/></Card></>}
