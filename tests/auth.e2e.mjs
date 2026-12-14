@@ -133,7 +133,7 @@ try {
   await trainerPage.getByText('기존 기록 한 번에 가져오기',{exact:true}).click();
   const bundle = {version:1,members:[{name:'가상 묶음 회원',sources:[{sourceType:'google_sheet',
     sourceKey:'fictional-bundle:123',records:[{locator:'행 2',sourceDate:'2026-11-07',
-      raw:['2026-11-07','가상 묶음 운동',null,null,null,null,null,null]}]}, {sourceType:'google_doc',
+      raw:['2026-11-07','가상 묶음 운동','미확인','5회','미측정',0,null,'수기 이미지']}]}, {sourceType:'google_doc',
       sourceKey:'fictional-bundle-doc',records:[{locator:'원본 전체',raw:'가상 원문'},
       {locator:'회원 전달용 문단 1',sourceDate:'2026-11-07',raw:{type:'member_draft',section:'summary',text:'가상 묶음 초안'}}]}]}]};
   for(const expected of ['3건을 회원별로 연결했습니다.','이미 연결된 자료입니다.']){
@@ -147,6 +147,9 @@ try {
   assert.equal(await bulkRow.count(),1);
   await bulkRow.getByRole('button',{name:'상세',exact:true}).click();
   await trainerPage.getByText('가상 묶음 운동',{exact:true}).waitFor();
+  const timeline=trainerPage.locator('.session-exercises');
+  assert.doesNotMatch(await timeline.innerText(), /미확인|미측정|수기 이미지/);
+  assert.match(await timeline.innerText(), /운동 후 0/);
   await trainerPage.getByRole('button',{name:'회원에게 전달',exact:true}).click();
   await trainerPage.getByText('기존 Docs에서 정리한 회원용 초안 (1)',{exact:true}).click();
   await trainerPage.getByText('2026-11-07 · 수업 요약',{exact:true}).click();

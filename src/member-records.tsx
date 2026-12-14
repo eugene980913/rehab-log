@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { kstDate } from './domain';
+import { kstDate, recordText } from './domain';
 
 type Client = { id: string; display_name: string };
 type Source = { sourceType: string; sourceKey: string; records: unknown[] };
@@ -145,12 +145,13 @@ export function MemberRecords({db,clientId,name,sessions,refreshVersion,sharing,
     return found;
   }
   for(const record of sources){
-    if(Array.isArray(record.raw))day(record.verified_date??record.source_date??'날짜 미확인').sheets.push(record);
+    const date=record.verified_date??record.source_date;
+    if(date&&Array.isArray(record.raw)&&recordText(record.raw[1]))day(date).sheets.push(record);
   }
   for(const session of sessions){
-    day(session.payload.session_date??'날짜 미확인').sessions.push(session);
+    if(session.payload.session_date)day(session.payload.session_date).sessions.push(session);
   }
-  const dates=[...history.keys()].sort((a,b)=>a==='날짜 미확인'?1:b==='날짜 미확인'?-1:b.localeCompare(a));
+  const dates=[...history.keys()].sort((a,b)=>b.localeCompare(a));
   const docs=sources.filter(row=>typeof row.raw==='string' && row.locator==='원본 전체');
   return <section className="card member-records">
     <h2>{name} 회원 수업 기록</h2>
@@ -167,14 +168,14 @@ export function MemberRecords({db,clientId,name,sessions,refreshVersion,sharing,
         return <details key={dayDate} open={index===0}>
           <summary><strong>{dayDate}</strong> · 운동 기록 {entry.sheets.length}건{entry.sessions.length? ' · 앱 수업 노트':''}</summary>
           {entry.sheets.length>0&&<ul className="session-exercises">{entry.sheets.map(row=>{
-            const [,exercise,load,volume,before,after,memo,evidence]=row.raw as unknown[];
+            const [,exercise,load,volume,before,after,memo]=(row.raw as unknown[]).map(recordText);
             return <li key={row.id}>
-              <strong>{String(exercise??'운동명 미기재')}</strong>
+              <strong>{exercise}</strong>
               {(load||volume)?<p>{[load,volume].filter(Boolean).join(' · ')}</p>:null}
-              {before!=null&&<p>운동 전 {String(before)}</p>}
-              {after!=null&&<p>운동 후 {String(after)}</p>}
-              {memo!=null&&<p>{String(memo)}</p>}
-              {evidence!=null&&<small>{String(evidence)}</small>}
+              {before&&<p>운동 전 {String(before)}</p>}
+              {after&&<p>운동 후 {String(after)}</p>}
+              {memo&&<p>{String(memo)}</p>}
+
               {row.source_date && row.verified_date && row.source_date!==row.verified_date&&<small> · 원본 날짜 {row.source_date}</small>}
               {row.date_status==='conflict'&&<small> · 날짜 확인 필요</small>}
             </li>;
