@@ -23,7 +23,119 @@ function Field({label,children}:{label:string,children:React.ReactNode}){return 
 function Empty({text='등록된 데이터가 없습니다.'}:{text?:string}){return <p className="muted empty">{text}</p>}
 function Card({title,children}:{title:string,children:React.ReactNode}){return <section className="card"><h2>{title}</h2>{children}</section>}
 function SelectScore({value,onChange}:{value:string,onChange:(v:string)=>void}){return <select value={value} onChange={e=>onChange(e.target.value)}><option value="">미입력</option>{Array.from({length:11},(_,i)=><option key={i} value={i}>{i}</option>)}</select>}
-function Login(){const useEmailLink=import.meta.env.VITE_TRAINER_AUTH_LINK==='true';const [email,E]=useState(''),[code,C]=useState(''),[sent,S]=useState(false),[busy,B]=useState(false),[msg,M]=useState('');async function submit(e:React.FormEvent){e.preventDefault();B(true);M('');try{if(!sent){const {error}=await db!.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,...(useEmailLink?{emailRedirectTo:location.origin+location.pathname+'?login=trainer'}:{})}});S(true);M(useEmailLink?'등록된 계정이라면 로그인 링크가 발송됩니다. 수신함을 확인하세요.':'등록된 계정이라면 인증번호가 발송됩니다. 수신함을 확인하세요.');if(error) return;}else{const {error}=await db!.auth.verifyOtp({email:email.trim(),token:code.trim(),type:'email'});if(error)M('인증에 실패했습니다. 번호 및 만료 시간을 확인하세요.')}}catch{M('연결에 실패했습니다. 다시 시도하세요.')}finally{B(false)}}return <main className="login"><div className="brand">REHAB LOG</div><h1>이메일로 로그인</h1><p className="muted">등록된 트레이너 계정의 이메일을 입력하세요.</p><p><a href="?login=member">회원 전화번호로 로그인</a></p><form onSubmit={submit}><Field label="이메일"><input type="email" required autoComplete="email" disabled={sent} value={email} onChange={e=>E(e.target.value)}/></Field>{sent&&!useEmailLink&&<Field label="인증번호"><input required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>C(e.target.value)}/></Field>}{(!sent||!useEmailLink)&&<button disabled={busy}>{busy?'처리 중':sent?'인증 확인':useEmailLink?'로그인 링크 보내기':'인증번호 보내기'}</button>}{sent&&<button type="button" className="secondary" onClick={()=>{S(false);C('')}}>이메일 변경 / 재전송</button>}<p role="status">{msg}</p></form></main>}
+function Login(){
+  const useEmailLink=import.meta.env.VITE_TRAINER_AUTH_LINK==='true';
+  const [useEmailVerification,setUseEmailVerification]=useState(false);
+  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
+  const [sent,setSent]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+
+  async function submit(event:React.FormEvent){
+    event.preventDefault();
+    if(busy)return;
+    setBusy(true);
+    setMessage('');
+    try{
+      if(!useEmailVerification){
+        const {error}=await db!.auth.signInWithPassword({email:email.trim(),password});
+        if(error)setMessage('로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.');
+        return;
+      }
+      if(sent){
+        const {error}=await db!.auth.verifyOtp({email:email.trim(),token:code.trim(),type:'email'});
+        if(error)setMessage('인증에 실패했습니다. 번호 및 만료 시간을 확인하세요.');
+        return;
+      }
+      const emailRedirectTo=new URL('?login=trainer',location.href).href;
+      const {error}=await db!.auth.signInWithOtp({email:email.trim(),options:{
+        shouldCreateUser:false,...(useEmailLink?{emailRedirectTo}:{}),
+      }});
+      if(error?.status===429){
+        setMessage('인증 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
+      if(error?.status && error.status>=500){
+        setMessage('이메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
+      setSent(true);
+      setMessage(useEmailLink?'등록된 계정이라면 로그인 링크가 발송됩니다. 수신함을 확인하세요.':'등록된 계정이라면 인증번호가 발송됩니다. 수신함을 확인하세요.');
+    }catch{
+      setMessage('연결에 실패했습니다. 다시 시도하세요.');
+    }finally{
+      setBusy(false);
+    }
+  }
+
+  function switchMethod(){
+    setUseEmailVerification(value=>!value);
+    setSent(false);
+    setCode('');
+    setPassword('');
+    setMessage('');
+  }
+
+  return <main className="login">
+    <div className="brand">REHAB LOG</div>
+    <h1>트레이너 로그인</h1>
+    <p className="muted">{useEmailVerification?'이메일 인증으로 로그인한 뒤 설정에서 비밀번호를 저장하세요.':'이메일과 비밀번호로 로그인하세요.'}</p>
+    <form onSubmit={submit}>
+      <Field label="이메일"><input type="email" required autoComplete="username" disabled={sent||busy} value={email} onChange={e=>setEmail(e.target.value)}/></Field>
+      {!useEmailVerification&&<Field label="비밀번호"><input type="password" required autoComplete="current-password" disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>}
+      {sent&&!useEmailLink&&<Field label="인증번호"><input required inputMode="numeric" autoComplete="one-time-code" disabled={busy} value={code} onChange={e=>setCode(e.target.value)}/></Field>}
+      {(!sent||!useEmailLink)&&<button disabled={busy}>{busy?'처리 중':!useEmailVerification?'로그인':sent?'인증 확인':useEmailLink?'로그인 링크 보내기':'인증번호 보내기'}</button>}
+      {sent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setSent(false);setCode('');setMessage('')}}>이메일 변경 / 재전송</button>}
+      <button type="button" className="secondary" disabled={busy} onClick={switchMethod}>{useEmailVerification?'비밀번호로 로그인':'첫 로그인 / 비밀번호 재설정'}</button>
+      <p role="status">{message}</p>
+    </form>
+    <p><a href="?login=member">회원 전화번호로 로그인</a></p>
+  </main>;
+}
+
+function TrainerPassword(){
+  const [password,setPassword]=useState(''),[confirmation,setConfirmation]=useState('');
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+
+  async function save(event:React.FormEvent){
+    event.preventDefault();
+    if(busy)return;
+    if(password!==confirmation){
+      setMessage('두 비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try{
+      const {error}=await db!.auth.updateUser({password});
+      if(error?.code==='reauthentication_needed'){
+        setMessage('로그아웃 후 이메일 인증으로 다시 로그인한 뒤 저장해 주세요.');
+      }else if(error?.code==='weak_password'){
+        setMessage('보안 기준을 충족하는 새 비밀번호를 입력해 주세요.');
+      }else if(error?.code==='same_password'){
+        setMessage('현재와 다른 비밀번호를 입력해 주세요.');
+      }else if(error){
+        setMessage('비밀번호를 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.');
+      }else{
+        setPassword('');
+        setConfirmation('');
+        setMessage('비밀번호를 저장했습니다. 다음부터 이메일과 비밀번호로 로그인할 수 있습니다.');
+      }
+    }catch{
+      setMessage('연결에 실패했습니다. 다시 시도하세요.');
+    }finally{
+      setBusy(false);
+    }
+  }
+
+  return <Card title="트레이너 비밀번호">
+    <p className="muted">사용할 비밀번호를 12자 이상으로 설정하세요.</p>
+    <form onSubmit={save}>
+      <Field label="새 비밀번호"><input type="password" required minLength={12} autoComplete="new-password" disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
+      <Field label="새 비밀번호 확인"><input type="password" required minLength={12} autoComplete="new-password" disabled={busy} value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></Field>
+      <button disabled={busy}>{busy?'저장 중':'비밀번호 저장'}</button>
+      <p role="status">{message}</p>
+    </form>
+  </Card>;
+}
 const trainerTabs=[['home','대시보드'],['clients','회원'],['calendar','일정'],['session','수업 기록'],['program','운동 처방'],['finance','정산'],['settings','설정']];
 const memberTabs=[['home','홈'],['workout','운동'],['progress','변화'],['schedule','일정'],['feedback','피드백'],['settings','설정']];
 const tableNames=['clients','appointments','session_packages','session_ledger','sessions','shared_feedback','program_versions','workouts','symptom_logs','payments','settlement_entries','consents'];
@@ -64,7 +176,7 @@ renderActions={a=><>{a.status==='scheduled'&&<><button disabled={busy} onClick={
 {tab==='program'&&(client?<ProgramEditor key={cid} program={prog} busy={busy} publish={items=>action(()=>rpc('publish_program',{c:cid,program_items:items}),'새 프로그램 버전 발행 완료')}/>:<Empty text="회원부터 등록하세요."/>)}
 {tab==='finance'&&<Finance cid={cid} clients={clients} appts={data.appointments??[]} payments={data.payments??[]} entries={data.settlement_entries??[]} busy={busy} action={action}/>}</>}
 {role==='member'&&<>{tab==='home'&&<><Card title={`${member?.display_name}님, 오늘의 운동`}><p className="large">{prog?.items.length??0}개</p><button onClick={()=>nav('workout')}>운동 시작</button></Card><Card title="다음 수업"><p>{next?dt(next.start_at):'미정'}</p><p className="large">{rem} / {total}회 남음</p><button className="secondary" onClick={()=>nav('schedule')}>내 수업 달력</button></Card><CarePlan key={cid} db={db!} clientId={cid} mode="home" refresh={refreshCount}/><MemberDocFeedback key={refreshCount} db={db!} clientId={cid} latest/><Card title="최근 피드백"><Feedback items={[...latestSessions.values()].sort((a,b)=>b.published_at.localeCompare(a.published_at)).slice(0,1)}/></Card></>}{tab==='workout'&&<><CarePlan key={cid} db={db!} clientId={cid} mode="workout" refresh={refreshCount}/>{prog?<Workout key={prog.id} p={prog} c={cid} busy={busy} action={action}/>:<Empty text="기존 운동 프로그램이 없습니다."/>}</>}{tab==='progress'&&<><CarePlan key={cid} db={db!} clientId={cid} mode="progress" refresh={refreshCount}/><Progress symptoms={currentSymptoms} workouts={list('workouts')}/></>} {tab==='schedule'&&<><div className="two"><Card title="다음 수업"><strong>{next?dt(next.start_at):'예정된 수업 없음'}</strong></Card><Card title="수업권 잔여"><strong className="large">{rem} / {total}회</strong></Card></div><ClassCalendar appointments={appts} renderActions={a=>{const feedback=latestSessions.get(a.id);return a.status==='completed'&&feedback?<details><summary>수업 피드백 보기</summary><Feedback items={[feedback]}/></details>:null}}/></>}{tab==='feedback'&&<><MemberDocFeedback key={refreshCount} db={db!} clientId={cid}/><Card title="공개 수업 피드백"><Feedback items={[...latestSessions.values()]}/></Card></>}</>}
-{tab==='settings'&&<>{role==='member'&&member&&<MemberPhoneEditor key={JSON.stringify([member.id,member.phone])} clientId={member.id} phone={member.phone} busy={busy} action={action}/>}<Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
+{tab==='settings'&&<>{role==='member'&&member&&<MemberPhoneEditor key={JSON.stringify([member.id,member.phone])} clientId={member.id} phone={member.phone} busy={busy} action={action}/>}<Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<TrainerPassword/>}{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
 </main></div>}
 function download(name:string,data:Row[]){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([csv(data)],{type:'text/csv;charset=utf-8'}));a.href=u;a.download=name+'.csv';a.click();URL.revokeObjectURL(u)}
 function AppointmentList({appts,clients=[],onOpen}:{appts:Row[],clients?:Row[],onOpen?:(a:Row)=>void}){return <>{appts.map(a=><div className="line" key={a.id}><div><b>{dt(a.start_at)}</b><small>{clients.find(c=>c.id===a.client_id)?.display_name??''} {stateLabel[a.status]}</small></div>{onOpen&&a.status==='completed'&&<button onClick={()=>onOpen(a)}>기록</button>}</div>)}{!appts.length&&<Empty/>}</>}

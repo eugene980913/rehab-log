@@ -72,7 +72,8 @@ async function otpFor(email) {
 
 async function login(page, email, checkIncorrectCode) {
   await page.goto(appUrl);
-  await page.getByRole('heading', { name: '이메일로 로그인' }).waitFor();
+  await page.getByRole('heading', { name: '트레이너 로그인' }).waitFor();
+  await page.getByRole('button', { name: '첫 로그인 / 비밀번호 재설정' }).click();
   await page.getByRole('textbox', { name: '이메일' }).fill(email);
   const otpRequest = page.waitForResponse(response =>
     new URL(response.url()).pathname === '/auth/v1/otp' && response.request().method() === 'POST');
@@ -96,7 +97,7 @@ async function login(page, email, checkIncorrectCode) {
   await submit.click();
 }
 
-async function logout(page, heading = '이메일로 로그인') {
+async function logout(page, heading = '트레이너 로그인') {
   const logoutButton = page.locator('main > header').getByRole('button', {
     name: '로그아웃', exact: true,
   });
@@ -116,6 +117,15 @@ try {
   await login(trainerPage, trainer, true);
   await trainerPage.getByRole('button', { name: '대시보드', exact: true }).waitFor();
   await trainerPage.getByRole('button', { name: '정산', exact: true }).waitFor();
+  const trainerPassword = 'Synthetic-trainer-password!25';
+  await trainerPage.getByRole('button', {name:'설정',exact:true}).click();
+  await trainerPage.getByLabel('새 비밀번호', {exact:true}).fill(trainerPassword);
+  await trainerPage.getByLabel('새 비밀번호 확인', {exact:true}).fill('Different-fixture-password!93');
+  await trainerPage.getByRole('button', {name:'비밀번호 저장',exact:true}).click();
+  await trainerPage.getByText('두 비밀번호가 일치하지 않습니다.', {exact:true}).waitFor();
+  await trainerPage.getByLabel('새 비밀번호 확인', {exact:true}).fill(trainerPassword);
+  await trainerPage.getByRole('button', {name:'비밀번호 저장',exact:true}).click();
+  await trainerPage.getByText('비밀번호를 저장했습니다.', {exact:false}).waitFor();
   await trainerPage.getByRole('button', { name: '회원', exact: true }).click();
   await trainerPage.getByRole('heading', { name: '등록 회원' }).locator('..')
     .getByText('테스트 회원', { exact: true }).waitFor();
@@ -313,6 +323,14 @@ try {
   await trainerPage.getByText('회원 화면에서 숨겼습니다.').waitFor();
   await phonePage.getByRole('button',{name:'피드백',exact:true}).click();
   await phonePage.getByText('아직 공유받은 문서 피드백이 없습니다.').waitFor();
+  await logout(trainerPage);
+  await trainerPage.getByRole('textbox', {name:'이메일',exact:true}).fill(trainer);
+  await trainerPage.getByLabel('비밀번호', {exact:true}).fill('Incorrect-fixture-password!9');
+  await trainerPage.getByRole('button', {name:'로그인',exact:true}).click();
+  await trainerPage.getByText('로그인에 실패했습니다.', {exact:false}).waitFor();
+  await trainerPage.getByLabel('비밀번호', {exact:true}).fill(trainerPassword);
+  await trainerPage.getByRole('button', {name:'로그인',exact:true}).click();
+  await trainerPage.getByRole('button', {name:'정산',exact:true}).waitFor();
   await logout(trainerPage);
   await trainerContext.close();
 
