@@ -4,7 +4,7 @@
 
 데모는 가상 회원의 수업권 차감·복구, 카드 정산 예시, 운동 완료 기록을 체험할 수 있는 GitHub Pages 버전이다. 체험 기록은 브라우저 화면에만 유지된다.
 
-PRD / App Plan / Screen Spec 원본은 `docs/`에 있다. React 전체 빌드와 격리된 Supabase DB의 권한·수업권 테스트를 통과했다. 운영용 이메일 OTP, 실제 기기 및 회원 E2E 검증이 남아 있다. 현재 실제 회원을 받는 운영 배포는 없다.
+PRD / App Plan / Screen Spec 원본은 `docs/`에 있다. React 전체 빌드와 격리된 Supabase DB의 권한·수업권 테스트를 통과했다. 운영 앱은 트레이너용으로 배포했으며 회원 정식 출시는 보류 중이다. 아래 초기 설치 예시보다 [기능별 검증·출시 기준](docs/IMPLEMENTATION_STATUS.md)과 [기술 선택·역할별 요청문](docs/ENGINEERING_REFERENCES.md)을 우선한다.
 
 ## 1. Windows에서 로컬 실행
 
