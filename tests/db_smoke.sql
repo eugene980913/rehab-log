@@ -14,6 +14,7 @@ insert into public.memberships(workspace_id,user_id,role) values
 insert into public.clients(id,workspace_id,trainer_id,auth_user_id,display_name,email) values
  ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003','A','member-a@example.invalid'),
  ('30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000004','B','member-b@example.invalid');
+insert into app_private.consent_notices(version,privacy,health) values ('v2','fixture privacy','fixture health');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
 do $$declare p uuid;a uuid;s uuid;c uuid:='30000000-0000-0000-0000-000000000001';r uuid:='40000000-0000-0000-0000-000000000001';begin
@@ -39,17 +40,17 @@ end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
 do $$declare c uuid:='30000000-0000-0000-0000-000000000001';p uuid;r uuid:='50000000-0000-0000-0000-000000000001';w uuid;begin
  if (select count(*) from public.appointments)<>0 or exists(select 1 from public.member_care_items) then raise exception 'consent gate failed';end if;
- perform public.accept_consent(c,'privacy');
- perform public.accept_consent(c,'privacy');
+ perform public.decide_consent(c,'privacy','v2',true,0);
+ perform public.decide_consent(c,'privacy','v2',true,0);
  if (select count(*) from public.consents where client_id=c)<>1 or public.can_read_client(c)
     or exists(select 1 from public.program_versions) or exists(select 1 from public.appointments)
     or exists(select 1 from public.shared_feedback) or exists(select 1 from public.member_care_items)
  then raise exception 'partial consent gate failed'; end if;
  begin
-   perform public.accept_consent('30000000-0000-0000-0000-000000000002','health');
+   perform public.decide_consent('30000000-0000-0000-0000-000000000002','health','v2',true,0);
    raise exception 'foreign consent accepted';
  exception when others then if sqlerrm<>'forbidden' then raise; end if; end;
- perform public.accept_consent(c,'health');
+ perform public.decide_consent(c,'health','v2',true,0);
  if (select count(*) from public.appointments)<>2 then raise exception 'member own data missing';end if;
  if exists(select 1 from public.payments) or exists(select 1 from public.settlement_entries) or exists(select 1 from public.sessions) or exists(select 1 from public.clients) then raise exception 'private data leak';end if;
  if (select count(*) from public.shared_feedback)<>1 then raise exception 'feedback missing';end if;
@@ -60,10 +61,32 @@ do $$declare c uuid:='30000000-0000-0000-0000-000000000001';p uuid;r uuid:='5000
  select id into p from public.program_versions limit 1;
  w:=public.save_workout(c,p,r,'[{"index":0,"status":"completed","sets":3,"reps":10,"weight_kg":null,"rpe":null,"same_as_prescribed":true}]',null,'','',null,null);
  if w<>public.save_workout(c,p,r,'[{"index":0,"status":"completed","sets":3,"reps":10,"weight_kg":null,"rpe":null,"same_as_prescribed":true}]',null,'','',null,null) then raise exception 'duplicate workout';end if;
+ perform public.decide_consent(c,'health','v2',false,1);
+ if public.can_read_client(c) or exists(select 1 from public.workouts) then raise exception 'withdrawal failed'; end if;
+ begin
+   perform public.save_workout(c,p,r,'[]',null,'','',null,null);
+   raise exception 'withdrawn write';
+ exception when others then if sqlerrm<>'forbidden' then raise; end if; end;
+ begin
+   perform public.decide_consent(c,'health','v2',true,0);
+   raise exception 'stale request accepted';
+ exception when sqlstate '40001' then null; end;
+ perform public.decide_consent(c,'health','v2',true,2);
+ if not public.can_read_client(c) then raise exception 'renewal failed'; end if;
 end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000004',true);
-do $$begin perform public.accept_consent('30000000-0000-0000-0000-000000000002','privacy');perform public.accept_consent('30000000-0000-0000-0000-000000000002','health');if exists(select 1 from public.appointments) or exists(select 1 from public.shared_feedback) or exists(select 1 from public.workouts) or exists(select 1 from public.program_versions) or exists(select 1 from public.member_care_items) or exists(select 1 from public.member_care_workouts) then raise exception 'cross-member leak';end if;end$$;
+do $$begin perform public.decide_consent('30000000-0000-0000-0000-000000000002','privacy','v2',true,0);perform public.decide_consent('30000000-0000-0000-0000-000000000002','health','v2',true,0);if exists(select 1 from public.appointments) or exists(select 1 from public.shared_feedback) or exists(select 1 from public.workouts) or exists(select 1 from public.program_versions) or exists(select 1 from public.member_care_items) or exists(select 1 from public.member_care_workouts) then raise exception 'cross-member leak';end if;end$$;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
 do $$begin if exists(select 1 from public.payments) or exists(select 1 from public.settlement_entries) or exists(select 1 from public.sessions) or exists(select 1 from public.appointments) then raise exception 'cross-trainer leak';end if;end$$;
+reset role;
+do $$begin
+ if (select count(*) from app_private.consent_events where client_id='30000000-0000-0000-0000-000000000001')<>4 then raise exception 'audit mismatch'; end if;
+end$$;
+insert into app_private.consent_notices(version,privacy,health) values ('v3','new privacy','new health');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
+do $$begin
+ if exists(select 1 from public.appointments) then raise exception 'stale notice'; end if;
+end$$;
 reset role;
 rollback;
