@@ -31,9 +31,9 @@ export function monthGrid(month: string): string[] {
     new Date(base + i * 86_400_000).toISOString().slice(0, 10));
 }
 
-export function consentState(clientId: string, rows: Obj[]) {
+export function consentState(clientId: string, rows: Obj[], version = 'v1') {
   const accepted = (kind: string) => rows.some(row =>
-    row.client_id === clientId && row.version === 'v1' && row.kind === kind);
+    row.client_id === clientId && row.version === version && row.kind === kind && row.withdrawn_at == null);
   const privacy = accepted('privacy');
   const health = accepted('health');
   return { privacy, health, complete: privacy && health };

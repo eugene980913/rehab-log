@@ -160,11 +160,10 @@ const load=useCallback(async()=>{
     const result:Record<string,Row[]>={};
     let names=tableNames;
     if(!trainer){
-      const {data,error}=await db!.from('consents').select('client_id,version,kind')
-        .eq('client_id',client.id).eq('version','v1');
-      if(error)throw Error('동의 내역을 확인하지 못했습니다.');
-      result.consents=data??[];
-      if(!consentState(client.id,result.consents).complete){
+      const state=await rpc('member_consent_state',{c:client.id});
+      result.consents=state.decisions;
+      result.policy=[{version:state.version,notice:state.notice}];
+      if(!consentState(client.id,result.consents,state.version).complete){
         MC(client);
         D(result);
         Ready(true);
@@ -210,25 +209,40 @@ async function logout(){
     B(false);
   }
 }
-const list=(n:string)=>(data[n]??[]).filter(x=>n==='session_ledger'||!('client_id' in x)||x.client_id===cid);const clients=data.clients??[];const client=role==='member'?member:clients.find(c=>c.id===cid);const appts=list('appointments').sort((a,b)=>a.start_at.localeCompare(b.start_at));const pkgs=list('session_packages');const ids=new Set(pkgs.map(p=>p.id));const rem=balance((data.session_ledger??[]).filter(l=>ids.has(l.package_id)) as {delta:number}[]);const total=pkgs.reduce((s,p)=>s+p.granted_count,0);const programs=list('program_versions').sort((a,b)=>b.version-a.version);const prog=programs[0];const next=appts.find(x=>x.status==='scheduled'&&new Date(x.start_at)>new Date());const latestSessions=new Map<string,Row>();for(const s of (role==='trainer'?list('sessions'):list('shared_feedback'))){const old=latestSessions.get(s.appointment_id);if(!old||old.revision<s.revision)latestSessions.set(s.appointment_id,s)}const currentSessionIds=new Set([...latestSessions.values()].map(s=>role==='trainer'?s.id:s.session_id));const currentSymptoms=list('symptom_logs').filter(s=>!s.session_id||currentSessionIds.has(s.session_id));const consent=consentState(member?.id,data.consents??[]);
+const list=(n:string)=>(data[n]??[]).filter(x=>n==='session_ledger'||!('client_id' in x)||x.client_id===cid);const clients=data.clients??[];const client=role==='member'?member:clients.find(c=>c.id===cid);const appts=list('appointments').sort((a,b)=>a.start_at.localeCompare(b.start_at));const pkgs=list('session_packages');const ids=new Set(pkgs.map(p=>p.id));const rem=balance((data.session_ledger??[]).filter(l=>ids.has(l.package_id)) as {delta:number}[]);const total=pkgs.reduce((s,p)=>s+p.granted_count,0);const programs=list('program_versions').sort((a,b)=>b.version-a.version);const prog=programs[0];const next=appts.find(x=>x.status==='scheduled'&&new Date(x.start_at)>new Date());const latestSessions=new Map<string,Row>();for(const s of (role==='trainer'?list('sessions'):list('shared_feedback'))){const old=latestSessions.get(s.appointment_id);if(!old||old.revision<s.revision)latestSessions.set(s.appointment_id,s)}const currentSessionIds=new Set([...latestSessions.values()].map(s=>role==='trainer'?s.id:s.session_id));const currentSymptoms=list('symptom_logs').filter(s=>!s.session_id||currentSessionIds.has(s.session_id));const policy=data.policy?.[0];
+const consent=consentState(member?.id,data.consents??[],policy?.version);
 const nav=(n:string,a?:string)=>{if(a)AI(a);T(n);M('')};
 if(!ready)return <main className="login"><h1>연결 중</h1><p role="status">{msg||'계정 및 권한 확인 중'}</p><button onClick={()=>action(load,'조회 완료')}>다시 조회</button><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></main>;
 if(role==='blocked')return <main className="login"><h1>등록 연결 필요</h1><p>트레이너에게 계정 연결 상태를 확인해 주세요.</p><p role="status">{msg}</p><button disabled={busy} onClick={logout}>로그아웃</button></main>;
-if(role==='member'&&!consent.complete){
-  const privacy=import.meta.env.VITE_PRIVACY_NOTICE?.trim();
-  const health=import.meta.env.VITE_HEALTH_NOTICE?.trim();
-  function notice(kind:'privacy'|'health',title:string,body:string){
-    return <Card title={title}>
-      <p className="preserve">{body}</p>
-      {consent[kind]?<p>동의 완료</p>:
-        <button disabled={busy} onClick={()=>action(()=>rpc('accept_consent',{c:member!.id,k:kind}))}>별도 동의</button>}
-    </Card>;
+function consentCard(kind:'privacy'|'health',title:string){
+  const decision=data.consents.find(row=>row.kind===kind);
+  const body=policy.notice?.[kind];
+  function save(accept:boolean){
+    if(!accept&&!window.confirm('동의를 철회하면 다시 동의할 때까지 수업과 운동 기록을 이용할 수 없습니다. 철회할까요?'))return;
+    action(async()=>{
+      await rpc('decide_consent',{c:member!.id,k:kind,v:policy.version,accept,expected:decision?.revision??0});
+      if(!accept){T('home');D({consents:[],policy:[policy]})}
+    },accept?'동의했습니다.':'동의를 철회했습니다.');
   }
+  return <Card title={title}>
+    <small>{policy.version}</small>
+    {body&&<p className="preserve">{body}</p>}
+    {consent[kind]?<>
+      <p>동의 완료</p>
+      <small>{dt(decision!.accepted_at)}</small>
+      <button className="secondary" disabled={busy} onClick={()=>save(false)}>{title} 동의 철회</button>
+    </>:body&&<button disabled={busy} onClick={()=>save(true)}>별도 동의</button>}
+  </Card>;
+}
+const consentCards=role==='member'&&<>
+  {consentCard('privacy','개인정보 수집 및 이용')}
+  {consentCard('health','건강정보 처리')}
+</>;
+if(role==='member'&&!consent.complete){
   return <main className="login">
     <h1>개인정보 동의</h1>
-    {privacy&&health?<>{notice('privacy','개인정보 수집 및 이용',privacy)}
-      {notice('health','건강정보 처리',health)}</>:
-      <p>운영자가 실제 동의 문구를 설정하기 전에는 서비스를 사용할 수 없습니다.</p>}
+    {!policy.notice&&<p>운영자가 실제 동의 문구를 설정하기 전에는 서비스를 사용할 수 없습니다.</p>}
+    {consentCards}
     <p role="status">{msg}</p>
     <button className="secondary" disabled={busy} onClick={logout}>로그아웃</button>
   </main>;
@@ -243,7 +257,7 @@ renderActions={a=><>{a.status==='scheduled'&&<><button disabled={busy} onClick={
 {tab==='program'&&(client?<ProgramEditor key={cid} program={prog} busy={busy} publish={items=>action(()=>rpc('publish_program',{c:cid,program_items:items}),'새 프로그램 버전 발행 완료')}/>:<Empty text="회원부터 등록하세요."/>)}
 {tab==='finance'&&<Finance cid={cid} clients={clients} appts={data.appointments??[]} payments={data.payments??[]} entries={data.settlement_entries??[]} busy={busy} action={action}/>}</>}
 {role==='member'&&<>{tab==='home'&&<><Card title={`${member?.display_name}님, 오늘의 운동`}><p className="large">{prog?.items.length??0}개</p><button onClick={()=>nav('workout')}>운동 시작</button></Card><Card title="다음 수업"><p>{next?dt(next.start_at):'미정'}</p><p className="large">{rem} / {total}회 남음</p><button className="secondary" onClick={()=>nav('schedule')}>내 수업 달력</button></Card><CarePlan key={cid} db={db!} clientId={cid} mode="home" refresh={refreshCount}/><MemberDocFeedback key={refreshCount} db={db!} clientId={cid} latest/><Card title="최근 피드백"><Feedback items={[...latestSessions.values()].sort((a,b)=>b.published_at.localeCompare(a.published_at)).slice(0,1)}/></Card></>}{tab==='workout'&&<><CarePlan key={cid} db={db!} clientId={cid} mode="workout" refresh={refreshCount}/>{prog?<Workout key={prog.id} p={prog} c={cid} busy={busy} action={action}/>:<Empty text="기존 운동 프로그램이 없습니다."/>}</>}{tab==='progress'&&<><CarePlan key={cid} db={db!} clientId={cid} mode="progress" refresh={refreshCount}/><Progress symptoms={currentSymptoms} workouts={list('workouts')}/></>} {tab==='schedule'&&<><div className="two"><Card title="다음 수업"><strong>{next?dt(next.start_at):'예정된 수업 없음'}</strong></Card><Card title="수업권 잔여"><strong className="large">{rem} / {total}회</strong></Card></div><ClassCalendar appointments={appts} renderActions={a=>{const feedback=latestSessions.get(a.id);return a.status==='completed'&&feedback?<details><summary>수업 피드백 보기</summary><Feedback items={[feedback]}/></details>:null}}/></>}{tab==='feedback'&&<><MemberDocFeedback key={refreshCount} db={db!} clientId={cid}/><Card title="공개 수업 피드백"><Feedback items={[...latestSessions.values()]}/></Card></>}</>}
-{tab==='settings'&&<>{role==='member'&&member&&<MemberPhoneEditor key={JSON.stringify([member.id,member.phone])} clientId={member.id} phone={member.phone} busy={busy} action={action}/>}<Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<TrainerPassword/>}{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
+{tab==='settings'&&<>{consentCards}{role==='member'&&member&&<MemberPhoneEditor key={JSON.stringify([member.id,member.phone])} clientId={member.id} phone={member.phone} busy={busy} action={action}/>}<Card title="계정"><p>{session.user.email?.endsWith('@members.rehablog.example.com')?'전화번호 계정':session.user.email??session.user.phone}</p><p className="muted">개인정보 열람 및 정정·삭제 요청은 운영자에게 문의하세요.</p><button className="secondary" disabled={busy} onClick={logout}>로그아웃</button></Card>{role==='trainer'&&<TrainerPassword/>}{role==='trainer'&&<Card title="CSV 내보내기"><p className="muted">민감정보 포함. 암호화 저장소에만 보관하세요. CSV는 완전한 복구 백업이 아닙니다.</p>{tableNames.map(t=><button key={t} className="secondary" onClick={()=>download(t,data[t]??[])}>{t}.csv</button>)}</Card>}</>}
 </main></div>}
 function download(name:string,data:Row[]){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([csv(data)],{type:'text/csv;charset=utf-8'}));a.href=u;a.download=name+'.csv';a.click();URL.revokeObjectURL(u)}
 function AppointmentList({appts,clients=[],onOpen}:{appts:Row[],clients?:Row[],onOpen?:(a:Row)=>void}){return <>{appts.map(a=><div className="line" key={a.id}><div><b>{dt(a.start_at)}</b><small>{clients.find(c=>c.id===a.client_id)?.display_name??''} {stateLabel[a.status]}</small></div>{onOpen&&a.status==='completed'&&<button onClick={()=>onOpen(a)}>기록</button>}</div>)}{!appts.length&&<Empty/>}</>}

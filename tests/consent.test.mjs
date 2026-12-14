@@ -17,3 +17,13 @@ test('partial consent identifies which action remains', () => {
   assert.deepEqual(consentState('a', [health]), {privacy:false, health:true, complete:false});
   assert.deepEqual(consentState('a', [privacy]), {privacy:true, health:false, complete:false});
 });
+
+test('a new version needs its own two active decisions', () => {
+  const current = {...health, version:'v2'};
+  assert.equal(consentState('a', [privacy, health], 'v2').complete, false);
+  assert.equal(consentState('a', [{...privacy, version:'v2'}, current], 'v2').complete, true);
+});
+
+test('withdrawn decisions do not count', () => {
+  assert.equal(consentState('a', [privacy, {...health, withdrawn_at:'2026-01-01'}]).complete, false);
+});

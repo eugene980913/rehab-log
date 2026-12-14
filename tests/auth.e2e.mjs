@@ -28,6 +28,7 @@ async function seed() {
   execFileSync('psql', [databaseUrl, '--set=ON_ERROR_STOP=1'], {
     input: `
       begin;
+      insert into app_private.consent_notices(version,privacy,health) values ('v2','fixture privacy','fixture health');
       insert into public.workspaces(id,name)
       values ('20000000-0000-0000-0000-000000000001','E2E Rehab Log');
       insert into public.memberships(workspace_id,user_id,role)
@@ -216,7 +217,7 @@ try {
   const prematureReads = [];
   function checkRead(request) {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith('/rest/v1/') && !['memberships','rpc/my_client','consents','rpc/accept_consent'].includes(path.slice('/rest/v1/'.length))) {
+    if (path.startsWith('/rest/v1/') && !['memberships','rpc/my_client','consents','rpc/member_consent_state','rpc/decide_consent'].includes(path.slice('/rest/v1/'.length))) {
       prematureReads.push(path);
     }
   }
@@ -268,6 +269,13 @@ try {
   await memberPage.getByRole('checkbox', { name: '의자에서 일어서기' }).check();
   await memberPage.getByRole('button', { name: '운동 기록 저장' }).click();
   await memberPage.getByText('운동 기록 저장 완료', { exact: true }).waitFor();
+  await memberPage.getByRole('button',{name:'설정',exact:true}).click();
+  memberPage.once('dialog', dialog => dialog.accept());
+  await memberPage.getByRole('button',{name:'건강정보 처리 동의 철회'}).click();
+  await memberPage.getByRole('heading',{name:'개인정보 동의'}).waitFor();
+  await memberPage.reload();
+  await health.locator('..').getByRole('button',{name:'별도 동의'}).click();
+  await memberPage.getByRole('heading',{name:'테스트 회원님, 오늘의 운동'}).waitFor();
   await logout(memberPage);
   await memberContext.close();
 
