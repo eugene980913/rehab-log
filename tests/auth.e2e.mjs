@@ -150,6 +150,12 @@ try {
   const timeline=trainerPage.locator('.session-exercises');
   assert.doesNotMatch(await timeline.innerText(), /미확인|미측정|수기 이미지/);
   assert.match(await timeline.innerText(), /운동 후 0/);
+  await trainerPage.getByRole("button",{name:"운동 처방",exact:true}).click();
+  await trainerPage.getByRole("button",{name:"가상 묶음 운동",exact:true}).click();
+  assert.equal(await trainerPage.getByLabel("운동명",{exact:true}).inputValue(),"가상 묶음 운동");
+  assert.equal(await trainerPage.getByLabel("세트",{exact:true}).inputValue(),"");
+  await trainerPage.getByRole("button",{name:"회원",exact:true}).click();
+  await bulkRow.getByRole("button",{name:"상세",exact:true}).click();
   await trainerPage.getByRole('button',{name:'회원에게 전달',exact:true}).click();
   await trainerPage.getByText('기존 Docs에서 정리한 회원용 초안 (1)',{exact:true}).click();
   await trainerPage.getByText('2026-11-07 · 수업 요약',{exact:true}).click();
